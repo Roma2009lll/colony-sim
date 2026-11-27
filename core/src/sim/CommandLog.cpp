@@ -63,33 +63,29 @@ template <typename T>
 
 } // namespace
 
-void CommandLog::sort() const {
-  if (!is_sorted_) {
-    std::stable_sort(
-        entries_.begin(), entries_.end(),
-        [](const auto &a, const auto &b) { return a.tick_ < b.tick_; });
-    is_sorted_ = true;
-  }
-}
-
 void CommandLog::add(std::uint64_t tick, Command command) {
-  entries_.emplace_back(tick, std::move(command));
-  is_sorted_ = false; 
+  const auto pos =
+      std::upper_bound(entries_.begin(), entries_.end(), tick,
+                       [](std::uint64_t t, const CommandEntry &entry) {
+                         return t < entry.tick_;
+                       });
+  entries_.emplace(pos, tick, std::move(command));
 }
 
-[[nodiscard]] std::span<const CommandEntry>
+std::span<const CommandEntry>
 CommandLog::commands_for_tick(std::uint64_t tick) const noexcept {
-  sort();
-  auto [first, last] = std::equal_range(
-      entries_.begin(), entries_.end(), tick, [](const auto &a, const auto &b) {
-        if constexpr (std::is_same_v<std::decay_t<decltype(a)>, CommandEntry>) {
-          return a.tick_ < b;
-        } else {
-          return a < b.tick_;
-        }
-      });
+  const auto first =
+      std::lower_bound(entries_.begin(), entries_.end(), tick,
+                       [](const CommandEntry &entry, std::uint64_t t) {
+                         return entry.tick_ < t;
+                       });
+  const auto last =
+      std::upper_bound(first, entries_.end(), tick,
+                       [](std::uint64_t t, const CommandEntry &entry) {
+                         return t < entry.tick_;
+                       });
   return std::span<const CommandEntry>(first, last);
-} 
+}
 
 void CommandLog::write_to(std::ostream &out) const {
   for (const auto &entry : entries_) {
@@ -234,7 +230,7 @@ CommandLogParseResult CommandLog::from_stream(std::istream &in) {
           .error_message_ = "Unexpected trailing tokens",
       };
     }
-    log.entries_.emplace_back(*tick, std::move(*parsed_cmd));
+    log.add(*tick, std::move(*parsed_cmd));
   }
 
   if (in.bad()) {
@@ -244,8 +240,6 @@ CommandLogParseResult CommandLog::from_stream(std::istream &in) {
         .error_message_ = "Stream read error",
     };
   }
-  log.is_sorted_ = false;
-  log.sort();
   return CommandLogParseResult{
       .ok_ = true,
       .log_ = std::move(log),

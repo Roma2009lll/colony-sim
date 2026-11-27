@@ -62,6 +62,28 @@ TEST_F(CommandLogTest, SortsByTickAndPreservesOrderWithinSameTick) {
   EXPECT_TRUE(sample_log_.commands_for_tick(999).empty());
 }
 
+TEST_F(CommandLogTest, EntriesAreSortedByTickWithoutAnyPriorQuery) {
+  const auto entries = sample_log_.entries();
+  ASSERT_EQ(entries.size(), 4u);
+  EXPECT_EQ(entries[0].tick_, 0u);
+  EXPECT_EQ(entries[1].tick_, 5u);
+  EXPECT_EQ(entries[2].tick_, 10u);
+  EXPECT_EQ(entries[3].tick_, 10u);
+  EXPECT_EQ(entries[2].command_, (colony::sim::Command{SetBalance{75}}));
+  EXPECT_EQ(entries[3].command_, (colony::sim::Command{CancelTask{TaskId{3}}}));
+}
+
+TEST_F(CommandLogTest,
+       LogsWithEqualEntriesCompareEqualWhicheverWayTheyWereBuilt) {
+  CommandLog built;
+  built.add(0, SetBalance{10});
+  built.add(1, SetBalance{20});
+  const auto parsed = CommandLog::from_string("0 BALANCE 10\n1 BALANCE 20\n");
+  ASSERT_TRUE(parsed.ok_);
+  EXPECT_EQ(built, parsed.log_);
+  EXPECT_EQ(built.to_string(), parsed.log_.to_string());
+}
+
 TEST_F(CommandLogTest, ClearRemovesAllEntries) {
   ASSERT_EQ(sample_log_.size(), 4u);
   sample_log_.clear();

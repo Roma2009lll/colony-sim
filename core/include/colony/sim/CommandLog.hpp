@@ -24,10 +24,7 @@ struct CommandLogParseResult;
 
 class CommandLog {
 private:
-  mutable std::vector<CommandEntry> entries_{};
-  mutable bool is_sorted_ = false;
-  void sort() const; 
- 
+  std::vector<CommandEntry> entries_{};
 
 public:
   CommandLog() = default;
@@ -46,9 +43,9 @@ public:
   [[nodiscard]] bool empty() const noexcept { return entries_.empty(); }
 
   void clear() noexcept { entries_.clear(); }
- 
+
   void write_to(std::ostream &out) const;
-  
+
   [[nodiscard]] std::string to_string() const;
 
   [[nodiscard]] bool save_to_file(const std::filesystem::path &path) const;
