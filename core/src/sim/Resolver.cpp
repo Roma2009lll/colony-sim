@@ -207,8 +207,13 @@ void resolve(std::span<const ai::Decision> decisions,
                  manhattan_distance(agent.position(), decision.target_cell) <=
                      1) {
         world::Tile &tile = world[decision.target_cell];
-        if (tile.has_resource() && tile.resource == world::ResourceType::Food &&
-            tile.resource_amount > 0) {
+        if (tile.terrain == world::TerrainType::Storage) {
+          // Decision::decide() sends a hungry colonist to a stockpile that has
+          // food; the unit must be taken from the stored total.
+          ate = world.consume_stored_food(1);
+        } else if (tile.has_resource() &&
+                   tile.resource == world::ResourceType::Food &&
+                   tile.resource_amount > 0) {
           --tile.resource_amount;
           if (tile.resource_amount == 0) {
             tile.reset();

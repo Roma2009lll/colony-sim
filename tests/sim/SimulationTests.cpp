@@ -120,6 +120,21 @@ TEST_F(SimulationTest, AgentKeepsWorkingAfterPlayerCancelsItsClaimedDirective) {
   EXPECT_GT(sim.stats().wood_collected, 0u);
 }
 
+TEST_F(SimulationTest, ColonistEatsStoredFoodAndDoesNotStarveNextToIt) {
+  World world(9, 3, Cell{1, 1});
+  world[Cell{1, 1}].terrain = TerrainType::Storage;
+  world.add_stored_food(100);
+  std::vector<Agent> agents;
+  agents.emplace_back(1, Cell{1, 1});
+  config_.birth_food_cost = 1000;
+  Simulation sim(world, agents, 1, {}, config_);
+  sim.run(300);
+  ASSERT_EQ(sim.agents().size(), 1u);
+  EXPECT_EQ(sim.stats().colonists_died, 0u);
+  EXPECT_LT(sim.world().stored_food(), 100u);
+  EXPECT_GE(sim.world().stored_food(), 90u);
+}
+
 TEST_F(SimulationTest, SpawnsNewColonistWhenStorageMeetsBirthCost) {
   config_.birth_food_cost = 10;
   config_.birth_wood_cost = 5;

@@ -185,4 +185,32 @@ TEST_F(ResolverTest, EatConsumesFromInventoryFirstThenFromAdjacentTile) {
   EXPECT_EQ((world_[Cell{4, 1}].resource_amount), 14u);
 }
 
+TEST_F(ResolverTest, EatTakesOneUnitFromAdjacentStockpile) {
+  world_.add_stored_food(5);
+  agents_[0].set_position(Cell{1, 2});
+  agents_[0].needs().hunger = 80.0f;
+  std::vector<Decision> decisions{
+      Decision{.action = ActionType::Eat, .target_cell = Cell{1, 1}},
+      Decision{.action = ActionType::Idle}};
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(world_.stored_food(), 4u);
+  EXPECT_FLOAT_EQ(agents_[0].needs().hunger, 40.0f);
+}
+
+TEST_F(ResolverTest, EatFromEmptyStockpileOrTooFarDoesNothing) {
+  agents_[0].set_position(Cell{1, 2});
+  agents_[0].needs().hunger = 80.0f;
+  std::vector<Decision> decisions{
+      Decision{.action = ActionType::Eat, .target_cell = Cell{1, 1}},
+      Decision{.action = ActionType::Idle}};
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(world_.stored_food(), 0u);
+  EXPECT_FLOAT_EQ(agents_[0].needs().hunger, 80.0f);
+  world_.add_stored_food(5);
+  agents_[0].set_position(Cell{1, 3});
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(world_.stored_food(), 5u);
+  EXPECT_FLOAT_EQ(agents_[0].needs().hunger, 80.0f);
+}
+
 } // namespace
