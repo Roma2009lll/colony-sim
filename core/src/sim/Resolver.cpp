@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdlib>
 #include <limits>
+#include <span>
 #include <vector>
 
 namespace colony::sim {
@@ -33,6 +34,25 @@ build_execution_order(std::size_t count,
     return agents[a].id() < agents[b].id();
   });
   return order;
+}
+
+// Правда про claim живе в TaskBoard (assignee). Агент лише дублює id завдання,
+// тож після cancel() (команда гравця, вичерпання вузла) його копія застаріває.
+// Без цієї звірки has_claimed_task() лишається true й ClaimTask ігнорується
+// назавжди: агент ніколи не бере нову роботу.
+void drop_stale_claims(std::span<agents::Agent> agents,
+                       const tasks::TaskBoard &task_board) noexcept {
+  for (agents::Agent &agent : agents) {
+    if (!agent.has_claimed_task()) {
+      continue;
+    }
+    const tasks::Task *task = task_board.find_task(agent.claimed_task_id());
+    const bool still_mine = task != nullptr && task->is_claimed() &&
+                            task->assignee == agent.agent_id();
+    if (!still_mine) {
+      agent.clear_claimed_task();
+    }
+  }
 }
 
 } // namespace
@@ -73,7 +93,7 @@ std::optional<util::Cell> find_next_step(const world::World &world,
       min_cost = view.total_cost_;
       best_node = view.path_[1];
     }
-  } 
+  }
   return best_node != pathfinding::k_invalid_node
              ? std::optional{finder.to_cell(best_node)}
              : std::nullopt;
@@ -90,6 +110,7 @@ void resolve(std::span<const ai::Decision> decisions,
       agents[i].clear_claimed_task();
     }
   }
+  drop_stale_claims(agents.first(count), task_board);
   const std::vector<std::size_t> order = build_execution_order(count, agents);
   for (const std::size_t idx : order) {
     agents::Agent &agent = agents[idx];
@@ -203,6 +224,7 @@ void resolve(std::span<const ai::Decision> decisions,
     }
   }
   task_board.sync_with_world(world);
+  drop_stale_claims(agents.first(count), task_board);
 }
 
 } // namespace colony::sim

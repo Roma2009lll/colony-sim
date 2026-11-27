@@ -85,6 +85,33 @@ TEST_F(ResolverTest, DeadAgentReleasesClaimedTaskBeforeExecution) {
   EXPECT_EQ(updated_task->state, TaskState::Open);
 }
 
+TEST_F(ResolverTest, AgentDropsClaimOfCancelledTaskAndCanClaimAnother) {
+  const TaskId old_task = task_board_.active_task_at(Cell{4, 1})->id;
+  const TaskId new_task = task_board_.active_task_at(Cell{1, 4})->id;
+  ASSERT_TRUE(task_board_.claim(old_task, agents_[0].agent_id()).ok());
+  agents_[0].set_claimed_task(old_task);
+  ASSERT_TRUE(task_board_.cancel(old_task).ok());
+  std::vector<Decision> decisions{
+      Decision{.action = ActionType::ClaimTask, .task_id = new_task},
+      Decision{.action = ActionType::Idle}};
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(agents_[0].claimed_task_id(), new_task);
+  EXPECT_EQ(task_board_.find_task(new_task)->assignee, agents_[0].agent_id());
+}
+
+TEST_F(ResolverTest, ClaimIsDroppedWhenTheNodeIsExhaustedByAnotherAgent) {
+  const TaskId tid = task_board_.active_task_at(Cell{1, 4})->id;
+  ASSERT_TRUE(task_board_.claim(tid, agents_[0].agent_id()).ok());
+  agents_[0].set_claimed_task(tid);
+  agents_[1].set_position(Cell{1, 3});
+  std::vector<Decision> decisions{
+      Decision{.action = ActionType::Idle},
+      Decision{.action = ActionType::Gather, .target_cell = Cell{1, 4}}};
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(task_board_.find_task(tid)->state, TaskState::Cancelled);
+  EXPECT_FALSE(agents_[0].has_claimed_task());
+}
+
 TEST_F(ResolverTest, ExecutionOrderDeterministicByAgentId) {
   std::swap(agents_[0], agents_[1]);
   const auto *task = task_board_.active_task_at(Cell{4, 1});

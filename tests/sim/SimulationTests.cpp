@@ -99,6 +99,27 @@ TEST_F(SimulationTest, AppliesCommandsAndRecordsReceipts) {
   EXPECT_EQ(sim.stats().directives_rejected, 2u);
 }
 
+TEST_F(SimulationTest, AgentKeepsWorkingAfterPlayerCancelsItsClaimedDirective) {
+  World world(14, 3, Cell{1, 1});
+  world[Cell{1, 1}].terrain = TerrainType::Storage;
+  world[Cell{6, 1}].resource = ResourceType::Wood;
+  world[Cell{6, 1}].resource_amount = 30;
+  world[Cell{12, 1}].resource = ResourceType::Wood;
+  world[Cell{12, 1}].resource_amount = 30;
+  std::vector<Agent> agents;
+  agents.emplace_back(1, Cell{1, 1});
+  config_.hunger_rate = 0.0f;
+  CommandLog log;
+  log.add(0, MarkDirective{Cell{12, 1}});
+  log.add(3, CancelTask{TaskId{2}});
+  Simulation sim(world, agents, 1, std::move(log), config_);
+  sim.run(150);
+  ASSERT_EQ(sim.receipts().size(), 2u);
+  EXPECT_TRUE(sim.receipts()[0].ok());
+  EXPECT_TRUE(sim.receipts()[1].ok());
+  EXPECT_GT(sim.stats().wood_collected, 0u);
+}
+
 TEST_F(SimulationTest, SpawnsNewColonistWhenStorageMeetsBirthCost) {
   config_.birth_food_cost = 10;
   config_.birth_wood_cost = 5;
