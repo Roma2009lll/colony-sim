@@ -32,7 +32,8 @@ enum class CommandRejectReason : std::uint8_t {
   DuplicateDirective,
   TaskNotFound,
   AlreadyTerminal,
-  InvalidBalance
+  InvalidBalance,
+  NotDirective
 };
 
 struct CommandReceipt {

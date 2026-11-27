@@ -120,6 +120,23 @@ TEST_F(SimulationTest, AgentKeepsWorkingAfterPlayerCancelsItsClaimedDirective) {
   EXPECT_GT(sim.stats().wood_collected, 0u);
 }
 
+TEST_F(SimulationTest, CancelAcceptsDirectivesButRejectsOrdinaryTasks) {
+  CommandLog log;
+  log.add(0, CancelTask{TaskId{0}});
+  log.add(0, MarkDirective{Cell{3, 1}});
+  log.add(1, CancelTask{TaskId{2}});
+  log.add(2, CancelTask{TaskId{2}});
+  Simulation sim(world_, agents_, 7, std::move(log), config_);
+  ASSERT_EQ(sim.task_board().active_task_at(Cell{1, 4})->id, TaskId{0});
+  sim.run(3);
+  ASSERT_EQ(sim.receipts().size(), 4u);
+  EXPECT_FALSE(sim.receipts()[0].ok());
+  EXPECT_EQ(sim.receipts()[0].reason_, CommandRejectReason::NotDirective);
+  EXPECT_TRUE(sim.receipts()[1].ok());
+  EXPECT_TRUE(sim.receipts()[2].ok());
+  EXPECT_EQ(sim.receipts()[3].reason_, CommandRejectReason::AlreadyTerminal);
+}
+
 TEST_F(SimulationTest, ColonistEatsStoredFoodAndDoesNotStarveNextToIt) {
   World world(9, 3, Cell{1, 1});
   world[Cell{1, 1}].terrain = TerrainType::Storage;

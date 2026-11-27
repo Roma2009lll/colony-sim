@@ -65,13 +65,23 @@ void Simulation::apply_tick_commands() {
               stats_.directives_rejected++;
             }
           } else if constexpr (std::is_same_v<T, CancelTask>) {
-            auto res = task_board_.cancel(cmd.task_id_);
-            if (res.ok()) {
-              receipt.accepted_ = true;
-              receipt.reason_ = CommandRejectReason::None;
-            } else {
+            // Гравець скасовує директиву. Звичайне завдання sync_with_world
+            // створив би знову вже наступного такту, тож таку команду
+            // відхиляємо, а не повідомляємо про «успіх», що нічого не змінив.
+            const tasks::Task *target = task_board_.find_task(cmd.task_id_);
+            if (target != nullptr && !target->is_terminal() &&
+                !target->is_directive()) {
               receipt.accepted_ = false;
-              receipt.reason_ = to_reject_reason(res.error);
+              receipt.reason_ = CommandRejectReason::NotDirective;
+            } else {
+              auto res = task_board_.cancel(cmd.task_id_);
+              if (res.ok()) {
+                receipt.accepted_ = true;
+                receipt.reason_ = CommandRejectReason::None;
+              } else {
+                receipt.accepted_ = false;
+                receipt.reason_ = to_reject_reason(res.error);
+              }
             }
           } else if constexpr (std::is_same_v<T, SetBalance>) {
             if (cmd.food_weight_ <= tasks::PriorityPolicy::k_max_weight) {
