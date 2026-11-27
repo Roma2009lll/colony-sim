@@ -154,6 +154,14 @@ TEST_F(CommandLogTest,
   }
 }
 
+TEST_F(CommandLogTest, FromStringRejectsCoordinatesBeyondCellRange) {
+  const auto res = CommandLog::from_string("3 DIRECTIVE 4294967295 5\n");
+  EXPECT_FALSE(res.ok_);
+  EXPECT_EQ(res.error_line_, 1u);
+  EXPECT_TRUE(CommandLog::from_string("3 DIRECTIVE 2147483647 5\n").ok_);
+  EXPECT_FALSE(CommandLog::from_string("3 DIRECTIVE 2147483648 5\n").ok_);
+}
+
 TEST_F(CommandLogTest, LoadFromNonExistentFileFailsGracefully) {
   const auto res =
       CommandLog::load_from_file(std::filesystem::temp_directory_path() /

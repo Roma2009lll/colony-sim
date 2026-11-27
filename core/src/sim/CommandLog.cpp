@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <fstream>
 #include <istream>
+#include <limits>
 #include <optional>
 #include <ostream>
 #include <sstream>
@@ -171,7 +172,17 @@ CommandLogParseResult CommandLog::from_stream(std::istream &in) {
             .error_message_ = "Invalid coordinates for DIRECTIVE",
         };
       }
-      parsed_cmd = MarkDirective{{*x, *y}};
+      constexpr auto k_max_coordinate = static_cast<std::uint32_t>(
+          std::numeric_limits<decltype(util::Cell::x)>::max());
+      if (*x > k_max_coordinate || *y > k_max_coordinate) {
+        return CommandLogParseResult{
+            .ok_ = false,
+            .error_line_ = line_number,
+            .error_message_ = "DIRECTIVE coordinates are out of range",
+        };
+      }
+      parsed_cmd = MarkDirective{{static_cast<decltype(util::Cell::x)>(*x),
+                                  static_cast<decltype(util::Cell::y)>(*y)}};
     } else if (cmd_tok == "CANCEL") {
       const std::string_view id_tok = next_token(view);
       if (id_tok.empty()) {

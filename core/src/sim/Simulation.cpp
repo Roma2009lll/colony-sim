@@ -138,8 +138,11 @@ void Simulation::commit_tick() {
   if (agents_.size() < config_.max_agents &&
       world_.stored_food() >= config_.birth_food_cost &&
       world_.stored_wood() >= config_.birth_wood_cost) {
-    world_.consume_stored_food(config_.birth_food_cost);
-    world_.consume_stored_wood(config_.birth_wood_cost);
+    [[maybe_unused]] const bool food_paid =
+        world_.consume_stored_food(config_.birth_food_cost);
+    [[maybe_unused]] const bool wood_paid =
+        world_.consume_stored_wood(config_.birth_wood_cost);
+    assert(food_paid && wood_paid);
     agents_.emplace_back(next_agent_id_++, world_.start_position());
     stats_.colonists_born++;
   }
