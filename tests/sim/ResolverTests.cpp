@@ -168,6 +168,21 @@ TEST_F(ResolverTest, DeliverDepositsResourcesAndCompletesClaimedTask) {
   EXPECT_EQ(completed_task->state, TaskState::Completed);
 }
 
+TEST_F(ResolverTest, GatherThatExhaustsTheNodeCompletesTheClaimedTask) {
+  const TaskId tid = task_board_.active_task_at(Cell{1, 4})->id;
+  ASSERT_TRUE(task_board_.claim(tid, agents_[0].agent_id()).ok());
+  agents_[0].set_claimed_task(tid);
+  agents_[0].set_position(Cell{1, 3});
+  std::vector<Decision> decisions{
+      Decision{.action = ActionType::Gather, .target_cell = Cell{1, 4}},
+      Decision{.action = ActionType::Idle}};
+  resolve(decisions, agents_, world_, task_board_, stats_, config_);
+  EXPECT_EQ(task_board_.find_task(tid)->state, TaskState::Completed);
+  EXPECT_EQ(stats_.tasks_completed, 1u);
+  EXPECT_FALSE(agents_[0].has_claimed_task());
+  EXPECT_EQ(agents_[0].get_inventory().resource_amount, 4u);
+}
+
 TEST_F(ResolverTest, EatConsumesFromInventoryFirstThenFromAdjacentTile) {
   agents_[1].needs().hunger = 80.0f;
   agents_[1].set_inventory(ResourceType::Food, 2);

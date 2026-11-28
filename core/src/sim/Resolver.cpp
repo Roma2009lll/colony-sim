@@ -161,6 +161,19 @@ void resolve(std::span<const ai::Decision> decisions,
       tile.resource_amount -= taken;
       if (tile.resource_amount == 0) {
         tile.reset();
+        // Вузол вичерпано власною дією: завдання виконане. Інакше
+        // sync_with_world() скасовує його до Deliver, і tasks_completed
+        // майже завжди лишається 0 (вузол ≤ ємності забирається за раз).
+        if (agent.has_claimed_task()) {
+          const tasks::Task *claimed =
+              task_board.find_task(agent.claimed_task_id());
+          if (claimed != nullptr &&
+              claimed->target_cell == decision.target_cell &&
+              task_board.complete(claimed->id, agent.agent_id()).ok()) {
+            ++stats.tasks_completed;
+            agent.clear_claimed_task();
+          }
+        }
       }
       break;
     }
