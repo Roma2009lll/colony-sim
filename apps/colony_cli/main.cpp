@@ -6,6 +6,7 @@
 #include <colony/world/World.hpp>
 
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -17,6 +18,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -144,19 +146,35 @@ int main(int argc, char *argv[]) {
   }
   colony::sim::Simulation sim(std::move(world), std::move(agents),
                               options->seed, std::move(command_log));
+  const auto started = std::chrono::steady_clock::now();
   sim.run(options->max_ticks);
+  const auto elapsed_ms =
+      std::chrono::duration_cast<std::chrono::milliseconds>(
+          std::chrono::steady_clock::now() - started)
+          .count();
   const auto &stats = sim.stats();
   const auto hash = sim.state_hash();
-  std::cout << std::format("Simulation finished at tick {} (seed: {})\n"
-                           "Colonists alive: {} (born: {}, died: {})\n"
-                           "Collected total: food = {}, wood = {}\n"
-                           "Tasks completed: {}\n"
-                           "Directives: accepted = {}, rejected = {}\n"
-                           "Final state hash: {:016x}\n",
-                           sim.tick(), sim.seed(), sim.agents().size(),
-                           stats.colonists_born, stats.colonists_died,
-                           stats.food_collected, stats.wood_collected,
-                           stats.tasks_completed, stats.directives_accepted,
-                           stats.directives_rejected, hash);
+  // Розділ 1.6 плану: успіх — пережили max_ticks із ≥ 1 колоністом,
+  // поразка — усі загинули.
+  const bool survived = !sim.agents().empty();
+  std::cout << std::format(
+      "Simulation finished at tick {} (seed: {})\n"
+      "Outcome: {}\n"
+      "Colonists alive: {} (born: {}, died: {})\n"
+      "Collected total: food = {}, wood = {}\n"
+      "Stored in storage: food = {}, wood = {}\n"
+      "Tasks completed: {}\n"
+      "Directives: accepted = {}, rejected = {}\n"
+      "Commands: cancelled = {}, balance changes = {}\n"
+      "Final state hash: {:016x}\n",
+      sim.tick(), sim.seed(),
+      survived ? "success (colony survived)" : "defeat (all colonists died)",
+      sim.agents().size(), stats.colonists_born, stats.colonists_died,
+      stats.food_collected, stats.wood_collected, sim.world().stored_food(),
+      sim.world().stored_wood(), stats.tasks_completed,
+      stats.directives_accepted, stats.directives_rejected,
+      stats.directives_cancelled, stats.balance_changes, hash);
+  // Час виконання не детермінований, тому не потрапляє у stdout.
+  std::cerr << std::format("Elapsed: {} ms\n", elapsed_ms);
   return EXIT_SUCCESS;
 }

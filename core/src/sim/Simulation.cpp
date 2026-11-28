@@ -78,6 +78,7 @@ void Simulation::apply_tick_commands() {
               if (res.ok()) {
                 receipt.accepted_ = true;
                 receipt.reason_ = CommandRejectReason::None;
+                stats_.directives_cancelled++;
               } else {
                 receipt.accepted_ = false;
                 receipt.reason_ = to_reject_reason(res.error);
@@ -88,6 +89,7 @@ void Simulation::apply_tick_commands() {
               priority_policy_.set_food_weight(cmd.food_weight_);
               receipt.accepted_ = true;
               receipt.reason_ = CommandRejectReason::None;
+              stats_.balance_changes++;
             } else {
               receipt.accepted_ = false;
               receipt.reason_ = CommandRejectReason::InvalidBalance;
