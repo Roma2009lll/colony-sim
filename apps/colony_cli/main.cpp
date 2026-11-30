@@ -118,8 +118,7 @@ int main(int argc, char *argv[]) {
   auto world_load_res =
       colony::world::MapLoader::load_from_file(options->map_path.string());
   if (std::holds_alternative<colony::world::MapParseError>(world_load_res)) {
-    const auto &err =
-        std::get<colony::world::MapParseError>(world_load_res);
+    const auto &err = std::get<colony::world::MapParseError>(world_load_res);
     std::cerr << "Error loading map '" << options->map_path.string()
               << "': " << colony::world::MapLoader::to_string(err) << '\n';
     return EXIT_FAILURE;
@@ -148,14 +147,11 @@ int main(int argc, char *argv[]) {
                               options->seed, std::move(command_log));
   const auto started = std::chrono::steady_clock::now();
   sim.run(options->max_ticks);
-  const auto elapsed_ms =
-      std::chrono::duration_cast<std::chrono::milliseconds>(
-          std::chrono::steady_clock::now() - started)
-          .count();
+  const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now() - started)
+                              .count();
   const auto &stats = sim.stats();
   const auto hash = sim.state_hash();
-  // Розділ 1.6 плану: успіх — пережили max_ticks із ≥ 1 колоністом,
-  // поразка — усі загинули.
   const bool survived = !sim.agents().empty();
   std::cout << std::format(
       "Simulation finished at tick {} (seed: {})\n"
@@ -174,7 +170,6 @@ int main(int argc, char *argv[]) {
       sim.world().stored_wood(), stats.tasks_completed,
       stats.directives_accepted, stats.directives_rejected,
       stats.directives_cancelled, stats.balance_changes, hash);
-  // Час виконання не детермінований, тому не потрапляє у stdout.
   std::cerr << std::format("Elapsed: {} ms\n", elapsed_ms);
   return EXIT_SUCCESS;
 }

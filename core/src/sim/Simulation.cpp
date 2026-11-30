@@ -65,9 +65,6 @@ void Simulation::apply_tick_commands() {
               stats_.directives_rejected++;
             }
           } else if constexpr (std::is_same_v<T, CancelTask>) {
-            // Гравець скасовує директиву. Звичайне завдання sync_with_world
-            // створив би знову вже наступного такту, тож таку команду
-            // відхиляємо, а не повідомляємо про «успіх», що нічого не змінив.
             const tasks::Task *target = task_board_.find_task(cmd.task_id_);
             if (target != nullptr && !target->is_terminal() &&
                 !target->is_directive()) {
@@ -167,7 +164,8 @@ void Simulation::step() {
   apply_tick_commands();
   update_world_and_needs();
   std::vector<ai::Decision> intends = plan_intents();
-  resolve(intends, agents_, world_, task_board_, stats_,config_.resolve_config);
+  resolve(intends, agents_, world_, task_board_, stats_,
+          config_.resolve_config);
   commit_tick();
 }
 

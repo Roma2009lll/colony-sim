@@ -35,11 +35,6 @@ build_execution_order(std::size_t count,
   });
   return order;
 }
-
-// Правда про claim живе в TaskBoard (assignee). Агент лише дублює id завдання,
-// тож після cancel() (команда гравця, вичерпання вузла) його копія застаріває.
-// Без цієї звірки has_claimed_task() лишається true й ClaimTask ігнорується
-// назавжди: агент ніколи не бере нову роботу.
 void drop_stale_claims(std::span<agents::Agent> agents,
                        const tasks::TaskBoard &task_board) noexcept {
   for (agents::Agent &agent : agents) {
@@ -161,9 +156,6 @@ void resolve(std::span<const ai::Decision> decisions,
       tile.resource_amount -= taken;
       if (tile.resource_amount == 0) {
         tile.reset();
-        // Вузол вичерпано власною дією: завдання виконане. Інакше
-        // sync_with_world() скасовує його до Deliver, і tasks_completed
-        // майже завжди лишається 0 (вузол ≤ ємності забирається за раз).
         if (agent.has_claimed_task()) {
           const tasks::Task *claimed =
               task_board.find_task(agent.claimed_task_id());
@@ -221,8 +213,6 @@ void resolve(std::span<const ai::Decision> decisions,
                      1) {
         world::Tile &tile = world[decision.target_cell];
         if (tile.terrain == world::TerrainType::Storage) {
-          // Decision::decide() sends a hungry colonist to a stockpile that has
-          // food; the unit must be taken from the stored total.
           ate = world.consume_stored_food(1);
         } else if (tile.has_resource() &&
                    tile.resource == world::ResourceType::Food &&
