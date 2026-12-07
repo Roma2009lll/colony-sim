@@ -140,3 +140,25 @@ if(TARGET colony_cli)
         ]]
     )
 endif()
+
+add_executable(integration_tests
+    integration/IntegrationTests.cpp
+)
+
+target_compile_features(integration_tests PRIVATE cxx_std_20)
+
+target_link_libraries(integration_tests PRIVATE
+    colony_core
+    gtest_main
+)
+
+set_project_warnings(integration_tests)
+
+target_compile_definitions(integration_tests PRIVATE
+    COLONY_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+if(COLONY_SANITIZER AND NOT COLONY_SANITIZER STREQUAL "none")
+    enable_sanitizers(integration_tests "${COLONY_SANITIZER}")
+endif()
+
+gtest_discover_tests(integration_tests PROPERTIES LABELS "integration")

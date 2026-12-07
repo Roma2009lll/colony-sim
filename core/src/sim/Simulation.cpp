@@ -104,24 +104,26 @@ void Simulation::update_world_and_needs() {
       agent.needs().tick(config_.hunger_rate);
     }
   }
-  for (std::size_t y = 0; y < world_.height(); y++) {
-    for (std::size_t x = 0; x < world_.width(); x++) {
-      util::Cell current_cell{static_cast<decltype(util::Cell::x)>(x),
-                              static_cast<decltype(util::Cell::y)>(y)};
-      if (world_[current_cell].terrain == world::TerrainType::Ground &&
-          !world_[current_cell].has_resource() &&
-          current_cell != world_.start_position()) {
-        if (world_rng_.chance(config_.resource_regrow_chance)) {
-          world_[current_cell].resource = world_rng_.chance(0.5)
-                                              ? world::ResourceType::Food
-                                              : world::ResourceType::Wood;
-          world_[current_cell].resource_amount = config_.regrow_amount;
+  if (config_.food_regrowth_interval > 0 && tick_ > 0 &&
+      (tick_ % config_.food_regrowth_interval == 0)) {
+    for (std::size_t y = 0; y < world_.height(); ++y) {
+      for (std::size_t x = 0; x < world_.width(); ++x) {
+        util::Cell current_cell{static_cast<decltype(util::Cell::x)>(x),
+                                static_cast<decltype(util::Cell::y)>(y)};
+        world::Tile &tile = world_[current_cell];
+        if (tile.resource == world::ResourceType::Food &&
+            tile.resource_amount < config_.max_tile_food) {
+          tile.resource_amount =
+              std::min(config_.max_tile_food,
+                       tile.resource_amount + config_.food_regrowth_amount);
         }
       }
     }
   }
+
   task_board_.sync_with_world(world_);
 }
+
 std::vector<ai::Decision> Simulation::plan_intents() const {
   std::vector<ai::Decision> intents(agents_.size());
   for (std::size_t i = 0; i < agents_.size(); i++) {

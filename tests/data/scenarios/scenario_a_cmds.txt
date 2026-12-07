@@ -1,0 +1,6 @@
+# Сценарій (а): базове управління директивами та балансом
+0 DIRECTIVE 3 2
+0 DIRECTIVE 12 2
+0 DIRECTIVE 10 8
+0 DIRECTIVE 6 9
+10 BALANCE 70

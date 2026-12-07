@@ -12,7 +12,7 @@
 #include <colony/world/World.hpp>
 
 #include <cstddef>
-#include <cstdint> 
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -20,9 +20,11 @@ namespace colony::sim {
 
 struct SimulationConfig {
   std::size_t max_agents{20};
+  std::uint32_t initial_agents_{3};
   float hunger_rate{agents::Needs::k_default_hunger_rate};
-  double resource_regrow_chance{0.02};
-  std::uint32_t regrow_amount{5};
+  std::uint32_t food_regrowth_interval{12};
+  std::uint32_t food_regrowth_amount{1};
+  std::uint32_t max_tile_food{10};
   std::uint32_t birth_food_cost{20};
   std::uint32_t birth_wood_cost{10};
   ResolveConfig resolve_config{};
@@ -52,6 +54,8 @@ private:
   void commit_tick();
 
 public:
+  Simulation() = default;
+
   Simulation(world::World world, std::vector<agents::Agent> initial_agents,
              std::uint64_t seed = 0, CommandLog command_log = {},
              SimulationConfig config = {});
@@ -83,6 +87,10 @@ public:
     return receipts_;
   }
   [[nodiscard]] const metrics::Stats &stats() const noexcept { return stats_; }
+
+  [[nodiscard]] const SimulationConfig config() const noexcept {
+    return config_;
+  }
 
   [[nodiscard]] StateHash state_hash() const {
     return compute_state_hash(tick_, world_, agents_, task_board_,

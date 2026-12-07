@@ -155,7 +155,9 @@ void resolve(std::span<const ai::Decision> decisions,
       agent.set_inventory(tile.resource, carried + taken);
       tile.resource_amount -= taken;
       if (tile.resource_amount == 0) {
-        tile.reset();
+        if (tile.resource == world::ResourceType::Wood) {
+          tile.reset();
+        }
         if (agent.has_claimed_task()) {
           const tasks::Task *claimed =
               task_board.find_task(agent.claimed_task_id());
@@ -218,9 +220,6 @@ void resolve(std::span<const ai::Decision> decisions,
                    tile.resource == world::ResourceType::Food &&
                    tile.resource_amount > 0) {
           --tile.resource_amount;
-          if (tile.resource_amount == 0) {
-            tile.reset();
-          }
           ate = true;
         }
       }

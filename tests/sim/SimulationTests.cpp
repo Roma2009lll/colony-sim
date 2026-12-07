@@ -37,7 +37,7 @@ protected:
     world_[Cell{1, 4}].resource_amount = 30;
     agents_.emplace_back(1, Cell{1, 1});
     agents_.emplace_back(2, Cell{2, 1});
-    config_.resource_regrow_chance = 0.0;
+    config_.food_regrowth_interval = 0;
   }
 
   World world_{1, 1};

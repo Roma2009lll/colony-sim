@@ -1,0 +1,8 @@
+# Сценарій (ж): прийняті, скасовані та відхилені команди
+0 DIRECTIVE 3 2
+0 DIRECTIVE 1 1
+0 DIRECTIVE 99 99
+5 CANCEL 4
+5 CANCEL 5
+10 BALANCE 80
+15 DIRECTIVE 10 8

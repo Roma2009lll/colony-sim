@@ -115,7 +115,7 @@ int main(int argc, char *argv[]) {
     print_help(prog);
     return EXIT_SUCCESS;
   }
-  auto world_load_res =
+  auto world_load_res = 
       colony::world::MapLoader::load_from_file(options->map_path.string());
   if (std::holds_alternative<colony::world::MapParseError>(world_load_res)) {
     const auto &err = std::get<colony::world::MapParseError>(world_load_res);
@@ -125,7 +125,7 @@ int main(int argc, char *argv[]) {
   }
   auto world = std::get<colony::world::World>(std::move(world_load_res));
   std::vector<colony::agents::Agent> agents;
-  colony::sim::SimConfig config{};
+  colony::sim::SimulationConfig config{};
   agents.reserve(config.initial_agents_);
   for (std::uint32_t i = 1; i <= config.initial_agents_; i++) {
     agents.emplace_back(i, world.start_position());
