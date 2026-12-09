@@ -373,4 +373,102 @@ TEST_F(DecisionTest, ReturnsIdleWhenNoTasksAvailable) {
   EXPECT_EQ(d.action, ActionType::Idle);
   EXPECT_FALSE(d.task_id.is_valid());
 }
+
+TEST_F(DecisionTest, HungryAgentCarryingFoodEatsItAtOnceInsteadOfWalking) {
+  Agent agent{1, Cell{5, 5}};
+  agent.set_inventory(ResourceType::Food, 4);
+  make_hungry(agent);
+  const Decision d = decide(agent, world, board, PriorityPolicy{50}, rng);
+  EXPECT_EQ(d.action, ActionType::Eat);
+  EXPECT_EQ(d.target_cell, agent.position());
+}
+
+TEST_F(DecisionTest, HungryAgentCarryingWoodStillLooksForFood) {
+  place_resource(Cell{1, 8}, ResourceType::Food, 5);
+  Agent agent{1, Cell{5, 5}};
+  agent.set_inventory(ResourceType::Wood, 4);
+  make_hungry(agent);
+  const Decision d = decide(agent, world, board, PriorityPolicy{50}, rng);
+  EXPECT_EQ(d.action, ActionType::MoveStep);
+  EXPECT_EQ(d.target_cell, (Cell{1, 8}));
+}
+
+class DecisionReachabilityTest : public DecisionTest {
+protected:
+  // Замикає клітинку стінами з усіх восьми боків: усередину не потрапити.
+  void seal(Cell inner) {
+    for (int dy = -1; dy <= 1; ++dy) {
+      for (int dx = -1; dx <= 1; ++dx) {
+        if (dx != 0 || dy != 0) {
+          world[Cell{inner.x + dx, inner.y + dy}].terrain = TerrainType::Wall;
+        }
+      }
+    }
+  }
+};
+
+TEST_F(DecisionReachabilityTest, OpenTaskInSealedRoomIsNotClaimed) {
+  seal(Cell{7, 7});
+  place_resource(Cell{7, 7}, ResourceType::Wood, 5);
+  place_resource(Cell{2, 8}, ResourceType::Wood, 5);
+  board.sync_with_world(world);
+  Agent agent{1, Cell{6, 5}};
+  const Decision d = decide(agent, world, board, PriorityPolicy{0}, rng);
+  EXPECT_EQ(d.action, ActionType::ClaimTask);
+  EXPECT_EQ(d.target_cell, (Cell{2, 8}));
+}
+
+TEST_F(DecisionReachabilityTest, DirectiveInSealedRoomDoesNotCaptureAgent) {
+  seal(Cell{7, 7});
+  place_resource(Cell{7, 7}, ResourceType::Food, 5);
+  place_resource(Cell{2, 8}, ResourceType::Wood, 5);
+  board.sync_with_world(world);
+  ASSERT_EQ(board.create_directive(world, Cell{7, 7}).error, TaskError::None);
+  Agent agent{1, Cell{6, 5}};
+  const Decision d = decide(agent, world, board, PriorityPolicy{100}, rng);
+  EXPECT_EQ(d.action, ActionType::ClaimTask);
+  EXPECT_EQ(d.target_cell, (Cell{2, 8}));
+}
+
+TEST_F(DecisionReachabilityTest, ReachableDirectiveStillBeatsNearerOrdinaryTask) {
+  seal(Cell{7, 7});
+  place_resource(Cell{5, 5}, ResourceType::Wood, 5);
+  place_resource(Cell{2, 8}, ResourceType::Wood, 5);
+  board.sync_with_world(world);
+  ASSERT_EQ(board.create_directive(world, Cell{2, 8}).error, TaskError::None);
+  Agent agent{1, Cell{5, 4}};
+  const Decision d = decide(agent, world, board, PriorityPolicy{0}, rng);
+  EXPECT_EQ(d.action, ActionType::ClaimTask);
+  EXPECT_EQ(d.target_cell, (Cell{2, 8}));
+}
+
+TEST_F(DecisionReachabilityTest, HungryAgentSkipsFoodBehindWalls) {
+  seal(Cell{7, 7});
+  place_resource(Cell{7, 7}, ResourceType::Food, 5);
+  place_resource(Cell{1, 8}, ResourceType::Food, 5);
+  Agent agent{1, Cell{6, 5}};
+  make_hungry(agent);
+  const Decision d = decide(agent, world, board, PriorityPolicy{50}, rng);
+  EXPECT_EQ(d.action, ActionType::MoveStep);
+  EXPECT_EQ(d.target_cell, (Cell{1, 8}));
+}
+
+TEST_F(DecisionReachabilityTest, AgentWithCargoSkipsSealedStorage) {
+  world[Cell{7, 7}].terrain = TerrainType::Storage;
+  seal(Cell{7, 7});
+  Agent agent{1, Cell{6, 5}};
+  agent.set_inventory(ResourceType::Wood, 3);
+  const Decision d = decide(agent, world, board, PriorityPolicy{50}, rng);
+  EXPECT_EQ(d.action, ActionType::MoveStep);
+  EXPECT_EQ(d.target_cell, (Cell{0, 0}));
+}
+
+TEST_F(DecisionReachabilityTest, OnlyUnreachableTargetsMeansIdle) {
+  seal(Cell{7, 7});
+  place_resource(Cell{7, 7}, ResourceType::Food, 5);
+  board.sync_with_world(world);
+  Agent agent{1, Cell{6, 5}};
+  const Decision d = decide(agent, world, board, PriorityPolicy{50}, rng);
+  EXPECT_EQ(d.action, ActionType::Idle);
+}
 } // namespace
