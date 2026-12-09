@@ -108,6 +108,35 @@ if(TARGET colony_cli)
         )
     endforeach()
 
+    # Розділ 1.10 плану: без гравця колонія гине, зі сценарієм гравця виживає.
+    set(CLI_SCENARIOS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/scenarios")
+    add_test(
+        NAME cli_balance_without_player_defeat
+        COMMAND $<TARGET_FILE:colony_cli>
+        --map "${CLI_SCENARIOS_DIR}/balance_far_berries_map.txt"
+        --food-weight 0 --seed 1 --ticks 1500
+    )
+    set_tests_properties(cli_balance_without_player_defeat PROPERTIES
+        LABELS "integration"
+        PASS_REGULAR_EXPRESSION "Outcome: defeat"
+    )
+    add_test(
+        NAME cli_balance_with_smart_player_success
+        COMMAND $<TARGET_FILE:colony_cli>
+        --map "${CLI_SCENARIOS_DIR}/balance_far_berries_map.txt"
+        --commands "${CLI_SCENARIOS_DIR}/balance_smart_cmds.txt"
+        --food-weight 0 --seed 1 --ticks 1500
+    )
+    set_tests_properties(cli_balance_with_smart_player_success PROPERTIES
+        LABELS "integration"
+        PASS_REGULAR_EXPRESSION "Outcome: success"
+    )
+    add_test(NAME cli_invalid_food_weight COMMAND $<TARGET_FILE:colony_cli> --map "${CLI_VALID_MAP}" --food-weight 101)
+    set_tests_properties(cli_invalid_food_weight PROPERTIES
+        LABELS "integration"
+        WILL_FAIL TRUE
+    )
+
     add_test(
         NAME cli_determinism_check
         COMMAND ${CMAKE_COMMAND}
