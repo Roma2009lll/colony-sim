@@ -395,7 +395,6 @@ TEST_F(DecisionTest, HungryAgentCarryingWoodStillLooksForFood) {
 
 class DecisionReachabilityTest : public DecisionTest {
 protected:
-  // Замикає клітинку стінами з усіх восьми боків: усередину не потрапити.
   void seal(Cell inner) {
     for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {

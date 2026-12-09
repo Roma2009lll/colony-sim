@@ -108,7 +108,6 @@ if(TARGET colony_cli)
         )
     endforeach()
 
-    # Розділ 1.10 плану: без гравця колонія гине, зі сценарієм гравця виживає.
     set(CLI_SCENARIOS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/data/scenarios")
     add_test(
         NAME cli_balance_without_player_defeat
