@@ -54,7 +54,7 @@ public:
 
   [[nodiscard]] static CommandLogParseResult from_string(std::string_view text);
 
-  [[nodiscard]] static CommandLogParseResult 
+  [[nodiscard]] static CommandLogParseResult
   load_from_file(const std::filesystem::path &path);
 
   bool operator==(const CommandLog &) const noexcept = default;

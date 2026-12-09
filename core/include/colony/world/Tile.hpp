@@ -22,7 +22,7 @@ struct Tile {
   }
 
   constexpr void reset() noexcept {
-    terrain = TerrainType::Ground; 
+    terrain = TerrainType::Ground;
     resource = ResourceType::None;
     resource_amount = 0;
   }

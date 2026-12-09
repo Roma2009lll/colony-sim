@@ -8,7 +8,6 @@
 #include <colony/sim/StateHash.hpp>
 #include <colony/tasks/PriorityPolicy.hpp>
 #include <colony/tasks/TaskBoard.hpp>
-#include <colony/util/Rng.hpp>
 #include <colony/world/World.hpp>
 
 #include <cstddef>
@@ -21,6 +20,8 @@ namespace colony::sim {
 struct SimulationConfig {
   std::size_t max_agents{20};
   std::uint32_t initial_agents_{3};
+  std::uint32_t initial_food_weight{
+      tasks::PriorityPolicy::k_default_food_weight};
   float hunger_rate{agents::Needs::k_default_hunger_rate};
   std::uint32_t food_regrowth_interval{12};
   std::uint32_t food_regrowth_amount{1};
@@ -43,7 +44,6 @@ private:
   std::uint64_t seed_{0};
   std::uint64_t tick_{0};
   std::uint32_t next_agent_id_{1};
-  util::Rng world_rng_{};
 
   void apply_tick_commands();
 
@@ -54,8 +54,6 @@ private:
   void commit_tick();
 
 public:
-  Simulation() = default;
-
   Simulation(world::World world, std::vector<agents::Agent> initial_agents,
              std::uint64_t seed = 0, CommandLog command_log = {},
              SimulationConfig config = {});
@@ -88,7 +86,7 @@ public:
   }
   [[nodiscard]] const metrics::Stats &stats() const noexcept { return stats_; }
 
-  [[nodiscard]] const SimulationConfig config() const noexcept {
+  [[nodiscard]] const SimulationConfig &config() const noexcept {
     return config_;
   }
 

@@ -33,14 +33,14 @@ Simulation::Simulation(world::World world,
                        std::uint64_t seed, CommandLog command_log,
                        SimulationConfig config)
     : world_(std::move(world)), agents_(std::move(initial_agents)),
-      command_log_(std::move(command_log)), config_(config), seed_(seed),
-      world_rng_(seed) {
+      command_log_(std::move(command_log)), config_(config), seed_(seed) {
   std::uint32_t max_id = 0;
   std::ranges::sort(agents_, {}, &agents::Agent::id);
   for (const auto &agent : agents_) {
     max_id = std::max(max_id, agent.id());
   }
   next_agent_id_ = max_id + 1;
+  priority_policy_.set_food_weight(config_.initial_food_weight);
   task_board_.sync_with_world(world_);
   stats_.final_state_hash = state_hash();
 }

@@ -1,6 +1,5 @@
 #include <colony/agents/Agent.hpp>
 #include <colony/sim/Command.hpp>
-#include <colony/sim/SimConfig.hpp>
 #include <colony/sim/Simulation.hpp>
 #include <colony/world/MapLoader.hpp>
 #include <colony/world/World.hpp>
@@ -27,6 +26,7 @@ struct CliOptions {
   std::optional<std::filesystem::path> commands_path{};
   std::uint64_t seed{0};
   std::uint64_t max_ticks{1000};
+  std::optional<std::uint64_t> food_weight{};
   bool show_help{false};
 };
 
@@ -48,6 +48,8 @@ void print_help(std::string_view program_name) {
       << "  --commands <path>   Path to commands scenario file\n"
       << "  --seed <uint64>     RNG seed (default: 0)\n"
       << "  --ticks <uint64>    Maximum simulation ticks (default: 1000)\n"
+      << "  --food-weight <0..100>\n"
+      << "                      Initial food/wood balance (default: 50)\n"
       << "  -h, --help          Show this help message\n";
 }
 
@@ -65,7 +67,7 @@ void print_help(std::string_view program_name) {
       return cli;
     }
     if (arg == "--map" || arg == "--commands" || arg == "--seed" ||
-        arg == "--ticks") {
+        arg == "--ticks" || arg == "--food-weight") {
       if (i + 1 >= args.size()) {
         std::cerr << "Error: missing value for argument '" << arg << "'\n";
         return std::nullopt;
@@ -89,6 +91,14 @@ void print_help(std::string_view program_name) {
           return std::nullopt;
         }
         cli.max_ticks = *parsed;
+      } else if (arg == "--food-weight") {
+        const auto parsed = parse_uint64(value);
+        if (!parsed || *parsed > 100) {
+          std::cerr << "Error: invalid value for --food-weight (expected 0..100): '"
+                    << value << "'\n";
+          return std::nullopt;
+        }
+        cli.food_weight = *parsed;
       }
     } else {
       std::cerr << "Error: unknown argument '" << arg << "'\n";
@@ -115,7 +125,7 @@ int main(int argc, char *argv[]) {
     print_help(prog);
     return EXIT_SUCCESS;
   }
-  auto world_load_res = 
+  auto world_load_res =
       colony::world::MapLoader::load_from_file(options->map_path.string());
   if (std::holds_alternative<colony::world::MapParseError>(world_load_res)) {
     const auto &err = std::get<colony::world::MapParseError>(world_load_res);
@@ -126,6 +136,10 @@ int main(int argc, char *argv[]) {
   auto world = std::get<colony::world::World>(std::move(world_load_res));
   std::vector<colony::agents::Agent> agents;
   colony::sim::SimulationConfig config{};
+  if (options->food_weight) {
+    config.initial_food_weight =
+        static_cast<std::uint32_t>(*options->food_weight);
+  }
   agents.reserve(config.initial_agents_);
   for (std::uint32_t i = 1; i <= config.initial_agents_; i++) {
     agents.emplace_back(i, world.start_position());
@@ -144,7 +158,7 @@ int main(int argc, char *argv[]) {
     command_log = std::move(cmd_res.log_);
   }
   colony::sim::Simulation sim(std::move(world), std::move(agents),
-                              options->seed, std::move(command_log));
+                              options->seed, std::move(command_log), config);
   const auto started = std::chrono::steady_clock::now();
   sim.run(options->max_ticks);
   const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
