@@ -177,4 +177,71 @@ void Simulation::run(std::uint64_t max_ticks) {
   }
 }
 
+void Simulation::add_command(std::uint64_t tick, Command command) {
+  command_log_.add(tick, std::move(command));
+}
+
+Snapshot Simulation::make_snapshot() const {
+  Snapshot snap{};
+  snap.tick = tick_;
+  snap.food_weight = priority_policy_.food_weight();
+  snap.stored_food = world_.stored_food();
+  snap.stored_wood = world_.stored_wood();
+  snap.agents.reserve(agents_.size());
+  for (const auto &agent : agents_) {
+    if (!agent.is_alive()) {
+      continue;
+    }
+    const auto &inv = agent.get_inventory();
+    snap.agents.push_back(AgentSnapshot{
+        .id = agent.id(),
+        .position = agent.position(),
+        .hunger = agent.needs().hunger,
+        .carrying_resource = inv.resource,
+        .carrying_amount = inv.resource_amount,
+    });
+  }
+  for (std::size_t y = 0; y < world_.height(); ++y) {
+    for (std::size_t x = 0; x < world_.width(); ++x) {
+      const util::Cell cell{static_cast<decltype(util::Cell::x)>(x),
+                            static_cast<decltype(util::Cell::y)>(y)};
+      const world::Tile &tile = world_[cell];
+      if (tile.has_resource()) {
+        snap.resource_tiles.push_back(ResourceTileSnapshot{
+            .position = cell,
+            .resource = tile.resource,
+            .amount = tile.resource_amount,
+        });
+      }
+    }
+  }
+  const auto all_tasks = task_board_.task_board();
+  snap.tasks.reserve(all_tasks.size());
+  for (const auto &task : all_tasks) {
+    if (task.is_terminal()) {
+      continue;
+    }
+    std::optional<std::uint32_t> claimed_by{};
+    if (task.is_claimed() && task.assignee.is_valid()) {
+      claimed_by = task.assignee.value();
+    }
+    snap.tasks.push_back(TaskSnapshot{
+        .id = static_cast<std::uint64_t>(task.id.value()),
+        .target_cell = task.target_cell,
+        .priority = task.priority,
+        .resource = task.resource,
+        .claimed_by = claimed_by,
+    });
+  }
+  snap.stats = StatsSnapshot{
+      .alive_agents = snap.agents.size(),
+      .dead_agents = static_cast<std::size_t>(stats_.colonists_died),
+      .born_agents = static_cast<std::size_t>(stats_.colonists_born),
+      .food_gathered = stats_.food_collected,
+      .wood_gathered = stats_.wood_collected,
+      .state_hash = stats_.final_state_hash,
+  };
+  return snap;
+}
+
 } // namespace colony::sim
