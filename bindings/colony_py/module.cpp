@@ -5,13 +5,16 @@
 #include <colony/sim/Simulation.hpp>
 #include <colony/sim/Snapshot.hpp>
 #include <colony/tasks/Task.hpp>
+#include <colony/world/MapLoader.hpp>
 #include <colony/world/Tile.hpp>
 #include <colony/world/World.hpp>
 
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -20,6 +23,21 @@
 #include <vector>
 
 namespace py = pybind11;
+
+namespace {
+colony::world::World unwrap_loaded_world(
+    std::variant<colony::world::World, colony::world::MapParseError> result) {
+  if (auto *world = std::get_if<colony::world::World>(&result)) {
+    return std::move(*world);
+  }
+  const auto err = std::get<colony::world::MapParseError>(result);
+  const std::string msg(colony::world::MapLoader::to_string(err));
+  if (err == colony::world::MapParseError::FileNotFound) {
+    throw std::runtime_error(msg);
+  }
+  throw std::invalid_argument(msg);
+}
+} // namespace
 
 PYBIND11_MODULE(colony_py, m) {
   m.doc() =
@@ -44,11 +62,13 @@ PYBIND11_MODULE(colony_py, m) {
   using colony::tasks::TaskId;
   using colony::tasks::TaskPriority;
   using colony::util::Cell;
+  using colony::world::MapLoader;
   using colony::world::ResourceType;
   using colony::world::TerrainType;
   using colony::world::Tile;
   using colony::world::World;
   using CellCoord = decltype(Cell::x);
+
   py::enum_<RunnerState>(m, "RunnerState")
       .value("Idle", RunnerState::Idle)
       .value("Running", RunnerState::Running)
@@ -60,7 +80,7 @@ PYBIND11_MODULE(colony_py, m) {
       .value("Wall", TerrainType::Wall)
       .value("Storage", TerrainType::Storage);
   py::enum_<ResourceType>(m, "ResourceType")
-      .value("NONE", ResourceType::None) 
+      .value("NONE", ResourceType::None)
       .value("Food", ResourceType::Food)
       .value("Wood", ResourceType::Wood);
   py::enum_<TaskPriority>(m, "TaskPriority")
@@ -72,6 +92,13 @@ PYBIND11_MODULE(colony_py, m) {
       .def_readwrite("x", &Cell::x)
       .def_readwrite("y", &Cell::y)
       .def("__eq__", [](const Cell &a, const Cell &b) { return a == b; })
+      .def("__hash__",
+           [](const Cell &c) {
+             const std::size_t hx = std::hash<CellCoord>{}(c.x);
+             const std::size_t hy = std::hash<CellCoord>{}(c.y);
+             return hx ^ (hy + static_cast<std::size_t>(0x9e3779b97f4a7c15ULL) +
+                          (hx << 6) + (hx >> 2));
+           })
       .def("__repr__", [](const Cell &c) {
         return "Cell(x=" + std::to_string(c.x) + ", y=" + std::to_string(c.y) +
                ")";
@@ -123,6 +150,19 @@ PYBIND11_MODULE(colony_py, m) {
           py::arg("cell"), py::arg("terrain"),
           py::arg("resource") = ResourceType::None,
           py::arg("resource_amount") = 0u);
+  py::class_<MapLoader>(m, "MapLoader")
+      .def_static(
+          "load_from_string",
+          [](const std::string &content) {
+            return unwrap_loaded_world(MapLoader::load_from_string(content));
+          },
+          py::arg("content"))
+      .def_static(
+          "load_from_file",
+          [](const std::string &filepath) {
+            return unwrap_loaded_world(MapLoader::load_from_file(filepath));
+          },
+          py::arg("filepath"), py::call_guard<py::gil_scoped_release>());
   py::class_<Agent>(m, "Agent")
       .def(py::init<std::uint32_t, Cell>(), py::arg("id"), py::arg("position"))
       .def("id", &Agent::id)
@@ -171,7 +211,7 @@ PYBIND11_MODULE(colony_py, m) {
             return out;
           },
           py::arg("tick"));
-  py::class_<StaticMap>(m, "StaticMap")
+  py::class_<StaticMap, std::shared_ptr<StaticMap>>(m, "StaticMap")
       .def_readonly("width", &StaticMap::width)
       .def_readonly("height", &StaticMap::height)
       .def_readonly("seed", &StaticMap::seed)
@@ -236,6 +276,12 @@ PYBIND11_MODULE(colony_py, m) {
             return self.enqueue_command(std::move(command));
           },
           py::arg("command"), py::call_guard<py::gil_scoped_release>())
+      .def(
+          "static_map",
+          [](const Runner &self) -> std::shared_ptr<StaticMap> {
+            return std::const_pointer_cast<StaticMap>(self.static_map());
+          },
+          py::call_guard<py::gil_scoped_release>())
       .def(
           "latest_snapshot",
           [](const Runner &self) -> std::shared_ptr<Snapshot> {

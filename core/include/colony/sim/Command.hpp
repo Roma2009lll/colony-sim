@@ -7,7 +7,7 @@
 #include <colony/util/Grid.hpp>
 
 namespace colony::sim {
- 
+
 struct MarkDirective {
   util::Cell cell_{};
   constexpr bool operator==(const MarkDirective &) const noexcept = default;
@@ -19,7 +19,7 @@ struct CancelTask {
 };
 
 struct SetBalance {
-  std::uint32_t food_weight_{50}; 
+  std::uint32_t food_weight_{50};
   constexpr bool operator==(const SetBalance &) const noexcept = default;
 };
 
@@ -45,6 +45,33 @@ struct CommandReceipt {
     return accepted_ && reason_ == CommandRejectReason::None;
   }
   constexpr bool operator==(const CommandReceipt &) const noexcept = default;
+
+  [[nodiscard]] static constexpr std::string_view
+  to_string(CommandRejectReason reason) noexcept {
+    switch (reason) {
+    case CommandRejectReason::None:
+      return "None";
+    case CommandRejectReason::OutOfBounds:
+      return "OutOfBounds";
+    case CommandRejectReason::NoResource:
+      return "NoResource";
+    case CommandRejectReason::DuplicateDirective:
+      return "DuplicateDirective";
+    case CommandRejectReason::TaskNotFound:
+      return "TaskNotFound";
+    case CommandRejectReason::AlreadyTerminal:
+      return "AlreadyTerminal";
+    case CommandRejectReason::InvalidBalance:
+      return "InvalidBalance";
+    case CommandRejectReason::NotDirective:
+      return "NotDirective";
+    }
+    return "Unknown";
+  }
+
+  [[nodiscard]] constexpr std::string_view reason_str() const noexcept {
+    return to_string(reason_);
+  }
 };
 
 } // namespace colony::sim

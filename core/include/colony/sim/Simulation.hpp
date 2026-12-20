@@ -71,6 +71,8 @@ public:
 
   [[nodiscard]] Snapshot make_snapshot() const;
 
+  [[nodiscard]] StaticMap make_static_map() const;
+
   [[nodiscard]] std::uint64_t tick() const noexcept { return tick_; }
 
   [[nodiscard]] std::uint64_t seed() const noexcept { return seed_; }

@@ -17,7 +17,8 @@ using Clock = std::chrono::steady_clock;
 
 template <typename Predicate>
 bool wait_until(Predicate &&pred,
-                std::chrono::milliseconds timeout = std::chrono::milliseconds{2000}) {
+                std::chrono::milliseconds timeout = std::chrono::milliseconds{
+                    2000}) {
   const auto deadline = Clock::now() + timeout;
   while (Clock::now() < deadline) {
     if (pred()) {
@@ -43,7 +44,7 @@ std::vector<agents::Agent> make_initial_agents() {
 SimulationConfig make_test_config(std::uint32_t food_weight = 50u) {
   SimulationConfig cfg{};
   cfg.initial_food_weight = food_weight;
-  cfg.hunger_rate = 0.0f; 
+  cfg.hunger_rate = 0.0f;
   return cfg;
 }
 
@@ -65,10 +66,9 @@ TEST(RunnerTest, ConstructorRejectsInvalidTicksPerSecond) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double inf = std::numeric_limits<double>::infinity();
   for (const double bad_tps : {0.0, -1.0, nan, inf, -inf}) {
-    EXPECT_THROW(
-        Runner(make_valid_world(), make_initial_agents(), 42u,
-               make_test_config(), bad_tps),
-        std::invalid_argument);
+    EXPECT_THROW(Runner(make_valid_world(), make_initial_agents(), 42u,
+                        make_test_config(), bad_tps),
+                 std::invalid_argument);
   }
 }
 
@@ -123,8 +123,8 @@ TEST(RunnerTest, StartPauseResumeStopLifecycle) {
   EXPECT_EQ(runner.latest_snapshot()->tick, paused_tick);
   runner.resume();
   EXPECT_EQ(runner.state(), RunnerState::Running);
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->tick > paused_tick; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->tick > paused_tick; }));
   runner.stop();
   EXPECT_EQ(runner.state(), RunnerState::Stopped);
   runner.stop();
@@ -146,8 +146,8 @@ TEST(RunnerTest, ResetInIdleIncrementsRunIdAndClearsQueuedCommands) {
   runner.start();
   ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 3u; }));
   EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
-  EXPECT_FALSE(
-      log_has_balance(runner.recorded_log(), runner.latest_snapshot()->tick, 90u));
+  EXPECT_FALSE(log_has_balance(runner.recorded_log(),
+                               runner.latest_snapshot()->tick, 90u));
   runner.stop();
 }
 
@@ -157,15 +157,15 @@ TEST(RunnerTest, ResetInPausedStateRestoresTickZeroAndClearsLog) {
   runner.start();
   ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 2u; }));
   EXPECT_EQ(runner.enqueue_command(SetBalance{80u}), 1u);
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->food_weight == 80u; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->food_weight == 80u; }));
   const auto snap_before = runner.latest_snapshot();
   EXPECT_TRUE(log_has_balance(runner.recorded_log(), snap_before->tick, 80u));
   runner.pause();
   std::this_thread::sleep_for(std::chrono::milliseconds{20});
   runner.reset();
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->run_id == 2u; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->run_id == 2u; }));
   EXPECT_EQ(runner.run_id(), 2u);
   EXPECT_EQ(runner.state(), RunnerState::Paused);
   EXPECT_EQ(runner.latest_snapshot()->tick, 0u);
@@ -179,20 +179,20 @@ TEST(RunnerTest, ResetInRunningAndStoppedModes) {
                 make_test_config(50u), 100.0);
   runner.start();
   runner.enqueue_command(SetBalance{85u});
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->food_weight == 85u; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->food_weight == 85u; }));
   const std::uint64_t tick_before_running_reset =
       runner.latest_snapshot()->tick;
   runner.reset();
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->run_id == 2u; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->run_id == 2u; }));
   EXPECT_EQ(runner.state(), RunnerState::Running);
   EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
-  EXPECT_FALSE(log_has_balance(runner.recorded_log(), tick_before_running_reset,
-                               85u));
+  EXPECT_FALSE(
+      log_has_balance(runner.recorded_log(), tick_before_running_reset, 85u));
   runner.enqueue_command(SetBalance{77u});
-  ASSERT_TRUE(wait_until(
-      [&] { return runner.latest_snapshot()->food_weight == 77u; }));
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->food_weight == 77u; }));
   const std::uint64_t tick_before_stopped_reset =
       runner.latest_snapshot()->tick;
   runner.stop();
@@ -202,8 +202,8 @@ TEST(RunnerTest, ResetInRunningAndStoppedModes) {
   EXPECT_EQ(runner.latest_snapshot()->run_id, 3u);
   EXPECT_EQ(runner.latest_snapshot()->tick, 0u);
   EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
-  EXPECT_FALSE(log_has_balance(runner.recorded_log(), tick_before_stopped_reset,
-                               77u));
+  EXPECT_FALSE(
+      log_has_balance(runner.recorded_log(), tick_before_stopped_reset, 77u));
 }
 
 TEST(RunnerTest, StopAndDestructorReturnQuicklyWithSlowTps) {
@@ -227,6 +227,36 @@ TEST(RunnerTest, StopAndDestructorReturnQuicklyWithSlowTps) {
         wait_until([&] { return runner.latest_snapshot()->tick >= 1u; }));
   }
   EXPECT_LT(Clock::now() - before_dtor, std::chrono::seconds{1});
+}
+
+TEST(RunnerTest, ResetRecoversFromErrorToPaused) {
+  auto world = make_valid_world();
+  auto agents = make_initial_agents();
+  std::atomic<bool> should_throw{true};
+  Runner::TickHook hook = [&should_throw](std::uint64_t) {
+    if (should_throw.exchange(false)) {
+      throw std::runtime_error("injected tick failure");
+    }
+  };
+  Runner runner(world, agents, 42, SimulationConfig{}, 200.0, hook);
+  runner.start();
+  ASSERT_TRUE(wait_until([&] { return runner.state() == RunnerState::Error; }));
+  EXPECT_EQ(runner.error_message(), "injected tick failure");
+  runner.pause();
+  runner.resume();
+  EXPECT_EQ(runner.state(), RunnerState::Error);
+  const std::uint64_t old_run_id = runner.run_id();
+  runner.reset();
+  ASSERT_TRUE(
+      wait_until([&] { return runner.state() == RunnerState::Paused; }));
+  EXPECT_TRUE(runner.error_message().empty());
+  EXPECT_EQ(runner.run_id(), old_run_id + 1);
+  EXPECT_EQ(runner.latest_snapshot()->run_id, old_run_id + 1);
+  EXPECT_EQ(runner.latest_snapshot()->tick, 0u);
+  runner.resume();
+  ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 2u; }));
+  EXPECT_EQ(runner.state(), RunnerState::Running);
+  runner.stop();
 }
 } // namespace
 } // namespace colony::sim

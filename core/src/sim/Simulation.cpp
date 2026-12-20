@@ -244,4 +244,25 @@ Snapshot Simulation::make_snapshot() const {
   return snap;
 }
 
+StaticMap Simulation::make_static_map() const {
+  StaticMap map{};
+  map.width = static_cast<std::uint32_t>(world_.width());
+  map.height = static_cast<std::uint32_t>(world_.height());
+  map.seed = seed_;
+  map.start_position = world_.start_position();
+  map.terrain.reserve(world_.width() * world_.height());
+  for (std::size_t y = 0; y < world_.height(); ++y) {
+    for (std::size_t x = 0; x < world_.width(); ++x) {
+      const util::Cell cell{static_cast<decltype(util::Cell::x)>(x),
+                            static_cast<decltype(util::Cell::y)>(y)};
+      const auto &tile = world_[cell];
+      map.terrain.push_back(tile.terrain);
+      if (tile.terrain == world::TerrainType::Storage) {
+        map.storage_cells.push_back(cell);
+      }
+    }
+  }
+  return map;
+}
+
 } // namespace colony::sim
