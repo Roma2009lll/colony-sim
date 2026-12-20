@@ -30,6 +30,7 @@ Runner::Runner(world::World initial_world,
 Runner::~Runner() { stop(); }
 
 void Runner::start() {
+  std::scoped_lock lifecycle(lifecycle_mutex_);
   {
     std::scoped_lock lock(mutex_);
     if (state_ != RunnerState::Idle) {
@@ -47,11 +48,10 @@ void Runner::start() {
 }
 
 void Runner::stop() {
+  std::scoped_lock lifecycle(lifecycle_mutex_);
   {
     std::scoped_lock lock(mutex_);
-    if (state_ != RunnerState::Error) {
-      state_ = RunnerState::Stopped;
-    }
+    state_ = RunnerState::Stopped;
   }
   if (worker_.joinable()) {
     worker_.request_stop();
@@ -100,6 +100,7 @@ void Runner::set_ticks_per_second(double ticks_per_second) {
 }
 
 void Runner::reset() {
+  std::scoped_lock lifecycle(lifecycle_mutex_);
   bool notify_worker = false;
   bool run_inline = false;
   {

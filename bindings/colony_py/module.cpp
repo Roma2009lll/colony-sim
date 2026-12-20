@@ -42,6 +42,7 @@ colony::world::World unwrap_loaded_world(
 PYBIND11_MODULE(colony_py, m) {
   m.doc() =
       "Python bindings for colony simulation runner and immutable snapshots";
+  m.attr("CONTRACT_VERSION") = 1;
 
   using colony::agents::Agent;
   using colony::sim::AgentSnapshot;

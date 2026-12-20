@@ -2,9 +2,12 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <string>
 #include <stdexcept>
 #include <thread>
 #include <variant>
@@ -178,7 +181,7 @@ TEST(RunnerTest, ResetInRunningAndStoppedModes) {
   Runner runner(make_valid_world(), make_initial_agents(), 42u,
                 make_test_config(50u), 100.0);
   runner.start();
-  runner.enqueue_command(SetBalance{85u});
+  (void)runner.enqueue_command(SetBalance{85u});
   ASSERT_TRUE(
       wait_until([&] { return runner.latest_snapshot()->food_weight == 85u; }));
   const std::uint64_t tick_before_running_reset =
@@ -190,7 +193,7 @@ TEST(RunnerTest, ResetInRunningAndStoppedModes) {
   EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
   EXPECT_FALSE(
       log_has_balance(runner.recorded_log(), tick_before_running_reset, 85u));
-  runner.enqueue_command(SetBalance{77u});
+  (void)runner.enqueue_command(SetBalance{77u});
   ASSERT_TRUE(
       wait_until([&] { return runner.latest_snapshot()->food_weight == 77u; }));
   const std::uint64_t tick_before_stopped_reset =
@@ -258,5 +261,219 @@ TEST(RunnerTest, ResetRecoversFromErrorToPaused) {
   EXPECT_EQ(runner.state(), RunnerState::Running);
   runner.stop();
 }
+
+TEST(RunnerTest, RecentReceiptsReportAcceptedAndRejectedCommands) {
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(), 200.0);
+  runner.start();
+  const std::uint64_t ok_id = runner.enqueue_command(MarkDirective{{4, 4}});
+  const std::uint64_t oob_id = runner.enqueue_command(MarkDirective{{99, 99}});
+  const std::uint64_t no_res_id = runner.enqueue_command(MarkDirective{{1, 1}});
+  const std::uint64_t bad_balance_id =
+      runner.enqueue_command(SetBalance{150u});
+  const std::uint64_t no_task_id =
+      runner.enqueue_command(CancelTask{tasks::TaskId{9999u}});
+  ASSERT_TRUE(wait_until(
+      [&] { return runner.latest_snapshot()->recent_receipts.size() >= 5u; }));
+  runner.stop();
+  const auto snap = runner.latest_snapshot();
+  ASSERT_EQ(snap->recent_receipts.size(), 5u);
+  const auto find = [&](std::uint64_t id) {
+    for (const auto &r : snap->recent_receipts) {
+      if (r.command_id == id) {
+        return r;
+      }
+    }
+    ADD_FAILURE() << "receipt for command id " << id << " not found";
+    return CommandReceiptSnapShot{};
+  };
+  EXPECT_TRUE(find(ok_id).accepted);
+  EXPECT_EQ(find(ok_id).reason, "None");
+  EXPECT_FALSE(find(oob_id).accepted);
+  EXPECT_EQ(find(oob_id).reason, "OutOfBounds");
+  EXPECT_FALSE(find(no_res_id).accepted);
+  EXPECT_EQ(find(no_res_id).reason, "NoResource");
+  EXPECT_FALSE(find(bad_balance_id).accepted);
+  EXPECT_EQ(find(bad_balance_id).reason, "InvalidBalance");
+  EXPECT_FALSE(find(no_task_id).accepted);
+  EXPECT_EQ(find(no_task_id).reason, "TaskNotFound");
+  for (const auto &r : snap->recent_receipts) {
+    EXPECT_LT(r.applied_tick, snap->tick);
+  }
+}
+
+TEST(RunnerTest, RecentReceiptsAreBoundedAndClearedOnReset) {
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(), 200.0);
+  runner.start();
+  std::uint64_t last_id = 0;
+  for (std::uint32_t i = 0; i < 80u; ++i) {
+    last_id = runner.enqueue_command(SetBalance{i % 100u});
+  }
+  ASSERT_TRUE(wait_until([&] {
+    const auto s = runner.latest_snapshot();
+    return !s->recent_receipts.empty() &&
+           s->recent_receipts.back().command_id == last_id;
+  }));
+  const auto snap = runner.latest_snapshot();
+  EXPECT_EQ(snap->recent_receipts.size(), 64u);
+  EXPECT_EQ(snap->recent_receipts.front().command_id, last_id - 63u);
+  runner.reset();
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->run_id == 2u; }));
+  EXPECT_TRUE(runner.latest_snapshot()->recent_receipts.empty());
+  runner.stop();
+}
+
+TEST(RunnerTest, RecordedJournalReplaysToSameStateHash) {
+  const auto world = make_valid_world();
+  const auto agents = make_initial_agents();
+  SimulationConfig cfg{};
+  Runner runner(world, agents, 42u, cfg, 2000.0);
+  runner.start();
+  ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 5u; }));
+  (void)runner.enqueue_command(MarkDirective{{4, 4}});
+  (void)runner.enqueue_command(SetBalance{90u});
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->tick >= 40u; }));
+  (void)runner.enqueue_command(MarkDirective{{99, 99}});
+  (void)runner.enqueue_command(SetBalance{10u});
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->tick >= 120u; }));
+  runner.stop();
+  const auto snap = runner.latest_snapshot();
+  Simulation replay(world, agents, 42u, runner.recorded_log(), cfg);
+  while (replay.tick() < snap->tick) {
+    replay.step();
+  }
+  EXPECT_EQ(replay.tick(), snap->tick);
+  EXPECT_EQ(replay.state_hash(), snap->stats.state_hash);
+}
+
+TEST(RunnerTest, RepeatedStartStopDoesNotHang) {
+  for (int i = 0; i < 200; ++i) {
+    Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                  make_test_config(), 1000.0);
+    runner.start();
+    if (i % 3 == 0) {
+      runner.pause();
+    }
+    runner.stop();
+    EXPECT_EQ(runner.state(), RunnerState::Stopped);
+  }
+}
+
+TEST(RunnerTest, ResetDropsCommandsQueuedWhilePaused) {
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(50u), 1000.0);
+  runner.start();
+  ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 3u; }));
+  runner.pause();
+  std::this_thread::sleep_for(std::chrono::milliseconds{20});
+  (void)runner.enqueue_command(SetBalance{90u});
+  runner.reset();
+  ASSERT_TRUE(
+      wait_until([&] { return runner.latest_snapshot()->run_id == 2u; }));
+  runner.resume();
+  ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 5u; }));
+  EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
+  EXPECT_TRUE(runner.latest_snapshot()->recent_receipts.empty());
+  runner.stop();
+}
+
+TEST(RunnerTest, ResetUnderCommandLoadLeavesNoOldCommandsInNewRun) {
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(50u), 5000.0);
+  runner.start();
+  std::atomic<bool> stop_producers{false};
+  std::vector<std::jthread> producers;
+  for (int i = 0; i < 3; ++i) {
+    producers.emplace_back([&] {
+      while (!stop_producers.load(std::memory_order_acquire)) {
+        (void)runner.enqueue_command(SetBalance{77u});
+        std::this_thread::sleep_for(std::chrono::microseconds{100});
+      }
+    });
+  }
+  std::jthread reader([&] {
+    while (!stop_producers.load(std::memory_order_acquire)) {
+      const auto s = runner.latest_snapshot();
+      (void)s->agents.size();
+      (void)runner.recorded_log();
+      (void)runner.state();
+    }
+  });
+  for (int i = 0; i < 30; ++i) {
+    runner.reset();
+    std::this_thread::sleep_for(std::chrono::milliseconds{3});
+  }
+  stop_producers.store(true, std::memory_order_release);
+  for (auto &p : producers) {
+    p.join();
+  }
+  reader.join();
+  runner.pause();
+  const std::uint64_t id_before = runner.run_id();
+  runner.reset();
+  ASSERT_TRUE(wait_until([&] {
+    return runner.latest_snapshot()->run_id > id_before &&
+           runner.latest_snapshot()->tick == 0u;
+  }));
+  runner.resume();
+  ASSERT_TRUE(wait_until([&] { return runner.latest_snapshot()->tick >= 3u; }));
+  EXPECT_EQ(runner.latest_snapshot()->food_weight, 50u);
+  EXPECT_FALSE(log_has_balance(runner.recorded_log(), 10u, 77u));
+  runner.stop();
+}
+
+TEST(RunnerTest, ConcurrentStopAndResetAreSafe) {
+  for (int i = 0; i < 50; ++i) {
+    Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                  make_test_config(), 100000.0);
+    runner.start();
+    std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    std::jthread resetter([&] { runner.reset(); });
+    runner.stop();
+    resetter.join();
+    EXPECT_EQ(runner.state(), RunnerState::Stopped);
+  }
+}
+
+TEST(RunnerTest, StopAfterErrorEndsStoppedAndResetStillWorks) {
+  Runner::TickHook hook = [](std::uint64_t) {
+    throw std::runtime_error("always fails");
+  };
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(), 200.0, hook);
+  runner.start();
+  ASSERT_TRUE(wait_until([&] { return runner.state() == RunnerState::Error; }));
+  runner.stop();
+  EXPECT_EQ(runner.state(), RunnerState::Stopped);
+  EXPECT_EQ(runner.error_message(), "always fails");
+  const std::uint64_t before = runner.run_id();
+  runner.reset();
+  EXPECT_EQ(runner.run_id(), before + 1u);
+  EXPECT_EQ(runner.state(), RunnerState::Stopped);
+  EXPECT_TRUE(runner.error_message().empty());
+}
+
+TEST(RunnerTest, StaticMapDescribesTerrainAndSurvivesReset) {
+  Runner runner(make_valid_world(), make_initial_agents(), 42u,
+                make_test_config(), 100.0);
+  const auto map = runner.static_map();
+  ASSERT_NE(map, nullptr);
+  EXPECT_EQ(map->width, 5u);
+  EXPECT_EQ(map->height, 5u);
+  EXPECT_EQ(map->seed, 42u);
+  EXPECT_EQ(map->terrain.size(), 25u);
+  ASSERT_EQ(map->storage_cells.size(), 1u);
+  EXPECT_EQ(map->storage_cells[0], (util::Cell{0, 0}));
+  runner.reset();
+  const auto after = runner.static_map();
+  ASSERT_NE(after, nullptr);
+  EXPECT_EQ(after->terrain, map->terrain);
+  EXPECT_EQ(after->storage_cells, map->storage_cells);
+}
+
 } // namespace
 } // namespace colony::sim
