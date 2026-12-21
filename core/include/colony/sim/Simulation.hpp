@@ -9,6 +9,7 @@
 #include <colony/tasks/PriorityPolicy.hpp>
 #include <colony/tasks/TaskBoard.hpp>
 #include <colony/world/World.hpp>
+#include<colony/sim/Snapshot.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -65,6 +66,12 @@ public:
   [[nodiscard]] bool is_finished(std::uint64_t max_ticks) const noexcept {
     return tick_ >= max_ticks || agents_.empty();
   }
+
+  void add_command(std::uint64_t tick, Command command);
+
+  [[nodiscard]] Snapshot make_snapshot() const;
+
+  [[nodiscard]] StaticMap make_static_map() const;
 
   [[nodiscard]] std::uint64_t tick() const noexcept { return tick_; }
 

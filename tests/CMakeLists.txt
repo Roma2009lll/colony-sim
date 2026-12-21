@@ -30,6 +30,9 @@ add_executable(unit_tests
     sim/ResolverTests.cpp
     sim/SimulationTests.cpp
     sim/StateHashTests.cpp
+    sim/RunnerTests.cpp
+    concurrency/CommandQueueTests.cpp
+    concurrency/SnapshotBufferTests.cpp
 )
 
 target_compile_features(unit_tests PRIVATE cxx_std_20)

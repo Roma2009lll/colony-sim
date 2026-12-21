@@ -5,6 +5,7 @@ add_library(colony_core STATIC
     src/sim/Resolver.cpp
     src/sim/Simulation.cpp
     src/sim/StateHash.cpp
+    src/sim/Runner.cpp
 )
 
 target_include_directories(colony_core PUBLIC

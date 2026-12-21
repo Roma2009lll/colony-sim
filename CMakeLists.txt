@@ -22,5 +22,6 @@ if(COLONY_BUILD_TESTS)
 endif()
 
 if(COLONY_BUILD_PYTHON)
+    set_target_properties(colony_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
     add_subdirectory(bindings/colony_py)
 endif()
