@@ -39,6 +39,7 @@ private:
   concurrency::CommandQueue command_queue_{};
   concurrency::SnapshotBuffer snapshot_buffer_{};
   std::deque<CommandReceiptSnapShot> recent_receipts_{};
+  std::mutex lifecycle_mutex_{};
   mutable std::mutex mutex_{};
   std::condition_variable_any cv_{};
   RunnerState state_{RunnerState::Idle};
