@@ -12,8 +12,10 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <stdexcept>
@@ -36,6 +38,29 @@ colony::world::World unwrap_loaded_world(
     throw std::runtime_error(msg);
   }
   throw std::invalid_argument(msg);
+}
+
+// Лише для ручної перевірки GUI (чекліст 7G, п. 11). Якщо задано змінну
+// середовища COLONY_DEBUG_FAIL_AT_TICK=N, Runner один раз кидає виняток на такті
+// >= N: він переходить у стан Error, а після Reset працює далі. Основний
+// контракт це не змінює: без змінної hook порожній.
+colony::sim::Runner::TickHook debug_fail_hook_from_env() {
+  const char *raw = std::getenv("COLONY_DEBUG_FAIL_AT_TICK");
+  if (raw == nullptr || *raw == '\0') {
+    return {};
+  }
+  char *end = nullptr;
+  const auto fail_tick = std::strtoull(raw, &end, 10);
+  if (end == raw || *end != '\0') {
+    return {};
+  }
+  auto fired = std::make_shared<std::atomic<bool>>(false);
+  return [fail_tick, fired](std::uint64_t tick) {
+    if (tick >= fail_tick && !fired->exchange(true)) {
+      throw std::runtime_error("debug: injected failure at tick " +
+                               std::to_string(tick));
+    }
+  };
 }
 } // namespace
 
@@ -259,8 +284,13 @@ PYBIND11_MODULE(colony_py, m) {
       .def_readonly("recent_receipts", &Snapshot::recent_receipts)
       .def_readonly("stats", &Snapshot::stats);
   py::class_<Runner>(m, "Runner")
-      .def(py::init<World, std::vector<Agent>, std::uint64_t, SimulationConfig,
-                    double>(),
+      .def(py::init([](World world, std::vector<Agent> agents,
+                       std::uint64_t seed, SimulationConfig config,
+                       double ticks_per_second) {
+             return std::make_unique<Runner>(
+                 std::move(world), std::move(agents), seed, config,
+                 ticks_per_second, debug_fail_hook_from_env());
+           }),
            py::arg("world"), py::arg("agents"), py::arg("seed") = 0u,
            py::arg("config") = SimulationConfig{},
            py::arg("ticks_per_second") = 10.0)
