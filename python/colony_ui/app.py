@@ -79,7 +79,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.runner = runner
         self.setWindowTitle(f"Симулятор колонії — {title}")
-        self.resize(1280, 860)
+        screen = self.screen().availableGeometry()  # типове вікно 1280×720, але не більше за екран
+        self.resize(min(1280, screen.width() - 20), min(720, screen.height() - 60))
 
         # Що вже показано / отримано від ядра.
         self._run_id = 0
@@ -100,8 +101,11 @@ class MainWindow(QMainWindow):
         self.status = QLabel()
         self.status.setObjectName("StatusLine")
         self.status.setTextFormat(Qt.RichText)
+        self.status.setWordWrap(True)  # довгі повідомлення переносяться, а не розсувають вікно
+        self.status.setFixedHeight(50)  # місце під два рядки, щоб карта не стрибала
 
-        scroll = QScrollArea()  # на малих екранах панель прокручується
+        self.scroll = QScrollArea()  # на дуже малих екранах панель прокручується
+        scroll = self.scroll
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setWidget(self.panel)
@@ -268,7 +272,7 @@ class MainWindow(QMainWindow):
     def on_left_click(self, x: int, y: int) -> None:
         task_id = self._directives.get((x, y))
         if task_id is not None:  # повторний клік по директиві її скасовує
-            self._send(cp.CancelTask(task_id), f"Скасувати директиву ({x}, {y})")
+            self._send(cp.CancelTask(task_id), f"Скасувати ({x}, {y})")
         else:  # ядро саме вирішить, чи є тут ресурс; відмову покаже квитанція
             self._send(cp.MarkDirective(cp.Cell(x, y)), f"Позначити ({x}, {y})")
 
@@ -278,7 +282,7 @@ class MainWindow(QMainWindow):
             self._history.append((f"({x}, {y}): тут немає директиви для скасування", False))
             self._render_status()
         else:
-            self._send(cp.CancelTask(task_id), f"Скасувати директиву ({x}, {y})")
+            self._send(cp.CancelTask(task_id), f"Скасувати ({x}, {y})")
 
     def _send(self, command, label: str) -> int:
         command_id = self.runner.enqueue_command(command)
@@ -290,10 +294,13 @@ class MainWindow(QMainWindow):
         """Рядок статусу: що чекає на такт і результати останніх команд (нові — зліва)."""
         parts = []
         if self._pending:
-            idle = self.runner.state() == cp.RunnerState.Idle
-            hint = " — натисніть «Старт»" if idle else ""
+            state = self.runner.state()
+            when = {
+                cp.RunnerState.Idle: "виконається після «Старт»",
+                cp.RunnerState.Paused: "виконається після «Продовжити»",
+            }.get(state, "чекає наступного такту")
             last = list(self._pending.values())[-1]
-            parts.append(f"<span style='color:{theme.MUTED}'>… {last}: чекає такту{hint}</span>")
+            parts.append(f"<span style='color:{theme.MUTED}'>… {last}: у черзі, {when}</span>")
         for text, ok in reversed(self._history):
             color = theme.OK if ok else theme.BAD
             mark = "✓" if ok else "✗"

@@ -91,7 +91,7 @@ class ControlPanel(QWidget):
         self.setObjectName("SidebarBody")
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
-        root.setSpacing(7)
+        root.setSpacing(5)
 
         name = QLabel(title)
         name.setObjectName("Title")
@@ -137,27 +137,29 @@ class ControlPanel(QWidget):
         grid = QGridLayout()
         grid.setSpacing(6)
         self._cards = {}
-        titles = [
-            ("tick", "Такт"),
-            ("alive", "Живі"),
-            ("born", "Народжені"),
-            ("dead", "Загиблі"),
-            ("stored_food", "Запас їжі"),
-            ("stored_wood", "Запас деревини"),
-            ("food", "Видобуто їжі"),
-            ("wood", "Видобуто деревини"),
-            ("directives", "Активні директиви"),
-            ("period", "Період такту"),
+        # (ключ, назва, рядок, колонка, ширина) у сітці з 6 колонок
+        cards = [
+            ("tick", "Такт", 0, 0, 3),
+            ("period", "Період такту", 0, 3, 3),
+            ("alive", "Живі", 1, 0, 2),
+            ("born", "Народжені", 1, 2, 2),
+            ("dead", "Загиблі", 1, 4, 2),
+            ("stored_food", "Запас їжі", 2, 0, 2),
+            ("stored_wood", "Запас деревини", 2, 2, 2),
+            ("directives", "Директиви", 2, 4, 2),
+            ("food", "Видобуто їжі", 3, 0, 3),
+            ("wood", "Видобуто деревини", 3, 3, 3),
         ]
-        for i, (key, text) in enumerate(titles):
+        for key, text, row, col, span in cards:
             self._cards[key] = StatCard(text)
-            grid.addWidget(self._cards[key], i // 2, i % 2)
+            grid.addWidget(self._cards[key], row, col, 1, span)
+        self._cards["directives"].setToolTip("Активні директиви")
         root.addLayout(grid)
 
         root.addWidget(self._section("Легенда"))
         legend = QGridLayout()
         legend.setHorizontalSpacing(6)
-        legend.setVerticalSpacing(4)
+        legend.setVerticalSpacing(2)
         for i, (text, kind, color, ring) in enumerate(LEGEND):
             row, col = i // 2, (i % 2) * 2
             legend.addWidget(Swatch(kind, color, ring), row, col)
@@ -167,11 +169,11 @@ class ControlPanel(QWidget):
         root.addLayout(legend)
 
         keys = QLabel(
-            "ЛКМ — позначити ресурс · ЛКМ по директиві або ПКМ — скасувати\n"
-            "Пробіл — старт/пауза · R — скинути"
+            "ЛКМ — позначити ресурс\n"
+            "ЛКМ по директиві / ПКМ — скасувати\n"
+            "Пробіл — старт, пауза · R — скинути"
         )
         keys.setObjectName("Hint")
-        keys.setWordWrap(True)
         root.addWidget(keys)
         root.addStretch()
         self._refresh_labels()

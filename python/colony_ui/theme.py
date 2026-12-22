@@ -12,15 +12,24 @@ OK = "#3fb950"
 BAD = "#f85149"
 
 # --- кольори карти (їх же використовує легенда) ---
-MAP_BG = "#0b1017"
+MAP_BG = BG  # навколо карти той самий фон, що й у вікна
+FRAME = "#111923"  # «планшет» під картою
+FRAME_BORDER = "#2c3a4f"
 GROUND = "#18212d"
 GRID = "#202b3a"
-WALL = "#3d4b60"
-WALL_LIGHT = "#56667e"
+WALL = "#3f4d63"
+WALL_LIGHT = "#5a6b85"
 WALL_DARK = "#2a3547"
+WALL_SEAM = "#1d2634"
 STORAGE = "#3b82f6"
+STORAGE_EDGE = "#6aa5f8"
+STORAGE_FILL = "#2b4f8a"
 FOOD = "#ff6b8a"
+FOOD_DARK = "#b83a58"
+LEAF = "#4ade80"
 WOOD = "#d19a52"
+WOOD_BARK = "#8a5a28"
+WOOD_END = "#ecc58a"
 AGENT = "#7dd3fc"
 AGENT_HUNGRY = "#ef4444"
 DIRECTIVE_FREE = "#fbbf24"
@@ -81,7 +90,7 @@ QLabel#RunId {{ color: {MUTED}; }}
 QLabel#Banner {{ background: #3a1a1d; border: 1px solid {BAD}; border-radius: 8px;
                  padding: 8px 12px; color: #ffd7d5; }}
 QLabel#StatusLine {{ background: {PANEL}; border-top: 1px solid {BORDER};
-                     padding: 7px 14px; }}
+                     padding: 4px 14px; }}
 
 QFrame#Card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QLabel#CardTitle {{ color: {MUTED}; font-size: 11px; }}

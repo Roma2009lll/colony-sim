@@ -162,3 +162,25 @@ def test_many_agents_window_stays_responsive(window) -> None:
     assert win.view.last_paint_ms < 50
     assert time.monotonic() - started < 1.0
     assert win.runner.latest_snapshot().stats.alive_agents >= 1000
+
+
+def test_command_while_paused_shows_neutral_queue_message(window) -> None:
+    win = window("--agents", "1", "--tps", "4")
+    win.on_primary()
+    assert wait_for(lambda: win.runner.latest_snapshot().tick >= 1)
+    win.on_primary()  # Пауза
+    assert wait_for(lambda: win.runner.state() == cp.RunnerState.Paused)
+    click_cell(win, FOOD_CELL)
+    assert "у черзі" in win.status.text() and "після «Продовжити»" in win.status.text()
+    assert FOOD_CELL not in win._directives  # маркерів без підтвердження зі знімка немає
+    win.on_primary()  # Продовжити
+    assert wait_for(lambda: FOOD_CELL in win._directives)
+    assert "у черзі" not in win.status.text()
+
+
+def test_sidebar_and_status_fit_at_1280x720(window) -> None:
+    win = window()
+    win.resize(1280, 720)
+    QTest.qWait(50)
+    assert win.scroll.verticalScrollBar().maximum() == 0  # нічого не обрізано, прокрутка не потрібна
+    assert win.status.height() >= 40
