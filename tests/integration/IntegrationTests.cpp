@@ -37,8 +37,6 @@ using colony::world::ResourceType;
   return data_path("scenarios/" + name);
 }
 
-// Будь-яка помилка підготовки сценарію (немає файлу, неправильна карта чи
-// команди) кидає виняток: тест падає, а не проходить на порожній симуляції.
 [[nodiscard]] std::unique_ptr<Simulation>
 make_sim(const fs::path &map_file, const fs::path &commands_file = {},
          std::uint64_t seed = 42, SimulationConfig cfg = {}) {
@@ -54,10 +52,9 @@ make_sim(const fs::path &map_file, const fs::path &commands_file = {},
   if (!commands_file.empty()) {
     auto parsed = CommandLog::load_from_file(commands_file);
     if (!parsed.ok_) {
-      throw std::runtime_error("cannot load commands " +
-                               commands_file.string() + " (line " +
-                               std::to_string(parsed.error_line_) +
-                               "): " + parsed.error_message_);
+      throw std::runtime_error(
+          "cannot load commands " + commands_file.string() + " (line " +
+          std::to_string(parsed.error_line_) + "): " + parsed.error_message_);
     }
     log = std::move(parsed.log_);
   }
@@ -69,8 +66,6 @@ make_sim(const fs::path &map_file, const fs::path &commands_file = {},
                                       std::move(log), cfg);
 }
 
-// Інваріанти стану, які мають триматися після КОЖНОГО такту.
-// Повертає опис першого порушення або порожній рядок.
 [[nodiscard]] std::string find_violation(const Simulation &sim) {
   const auto &world = sim.world();
   const auto &board = sim.task_board();
@@ -97,7 +92,8 @@ make_sim(const fs::path &map_file, const fs::path &commands_file = {},
     }
     if (!world.in_bounds(agent.position()) ||
         !world[agent.position()].is_walkable()) {
-      return "agent " + std::to_string(agent.id()) + " is outside the map or in a wall";
+      return "agent " + std::to_string(agent.id()) +
+             " is outside the map or in a wall";
     }
     const auto hunger = agent.needs().hunger;
     if (!(hunger >= 0.0f && hunger < 100.0f)) {
@@ -143,9 +139,10 @@ make_sim(const fs::path &map_file, const fs::path &commands_file = {},
       return "open task has an assignee";
     }
     if (task.is_claimed()) {
-      const auto owner = std::ranges::find_if(
-          sim.agents(),
-          [&](const Agent &a) { return a.agent_id() == task.assignee; });
+      const auto owner =
+          std::ranges::find_if(sim.agents(), [&](const Agent &a) {
+            return a.agent_id() == task.assignee;
+          });
       if (owner == sim.agents().end()) {
         return "claimed task belongs to a missing agent";
       }
@@ -157,7 +154,6 @@ make_sim(const fs::path &map_file, const fs::path &commands_file = {},
   return {};
 }
 
-// Робить n тактів, після кожного перевіряє інваріанти.
 void run_ticks(Simulation &sim, std::uint32_t n) {
   for (std::uint32_t i = 0; i < n; ++i) {
     sim.step();
@@ -177,11 +173,6 @@ void run_ticks(Simulation &sim, std::uint32_t n) {
   return sim.world()[cell].has_resource();
 }
 
-// ---------------------------------------------------------------------------
-// Сценарії плану, розділ «Етап 6 — Перевірка»
-// ---------------------------------------------------------------------------
-
-// (а) Один колоніст і їжа поруч виживає значно довше за час голодної смерті.
 TEST(IntegrationScenarios, A_OneColonistWithFoodNextToItSurvives) {
   auto sim = make_sim(scenario("a_adjacent_food_map.txt"), {}, 42,
                       config_with_agents(1));
@@ -195,45 +186,39 @@ TEST(IntegrationScenarios, A_OneColonistWithFoodNextToItSurvives) {
   EXPECT_EQ(sim->tick(), 600u);
   EXPECT_EQ(sim->agents().size(), 1u);
   EXPECT_EQ(sim->stats().colonists_died, 0u);
-  EXPECT_LE(max_hunger, 70.0f) << "the colonist must eat as soon as it is hungry";
+  EXPECT_LE(max_hunger, 70.0f)
+      << "the colonist must eat as soon as it is hungry";
   EXPECT_GT(sim->stats().food_collected, 0u);
 }
 
-// (г) Стіни: вузол у запечатаній кімнаті недосяжний. Директива на нього
-// приймається, але ніхто не «застрягає» з нею, а доступні вузли опрацьовуються.
 TEST(IntegrationScenarios, G_SealedPocketDoesNotFreezeColonists) {
+  auto cfg = config_with_agents(2);
+  cfg.wood_regrowth_interval = 0;
   auto sim = make_sim(scenario("g_sealed_pocket_map.txt"),
-                      scenario("g_sealed_pocket_cmds.txt"), 42,
-                      config_with_agents(2));
+                      scenario("g_sealed_pocket_cmds.txt"), 42, cfg);
   const Cell pocket{7, 4};
   const Cell outside_wood{2, 6};
   ASSERT_TRUE(tile_has_resource(*sim, pocket));
   ASSERT_TRUE(tile_has_resource(*sim, outside_wood));
-
   ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 200));
-
   EXPECT_EQ(sim->stats().directives_accepted, 1u);
   EXPECT_EQ(sim->agents().size(), 2u);
   EXPECT_EQ(sim->stats().colonists_died, 0u);
-  // Доступне дерево зібрано повністю (один вузол з 10 одиниць), недоступне не чіпали.
   EXPECT_FALSE(tile_has_resource(*sim, outside_wood));
   EXPECT_EQ(sim->stats().wood_collected, 10u);
   EXPECT_EQ(sim->world()[pocket].resource_amount, 10u);
-  // Директива лишилась відкритою: нею не володіє жоден колоніст.
   const auto *active = sim->task_board().active_task_at(pocket);
   ASSERT_NE(active, nullptr);
   EXPECT_TRUE(active->is_directive());
   EXPECT_EQ(active->state, TaskState::Open);
-  // Їжа ззовні не закінчилась: колонію не паралізовано.
   EXPECT_GT(sim->stats().food_collected, 10u);
 }
 
-// (е) Директива веде колоніста до названого вузла замість ближнього.
-TEST(IntegrationScenarios, E_DirectiveSendsColonistToTheNamedNodeNotTheNearestOne) {
+TEST(IntegrationScenarios,
+     E_DirectiveSendsColonistToTheNamedNodeNotTheNearestOne) {
   const Cell near_node{5, 1};
   const Cell far_node{15, 1};
   {
-    // Без директиви колоніст іде до ближнього вузла: він вичерпаний на 3-му такті.
     auto sim = make_sim(scenario("e_far_directive_map.txt"), {}, 42,
                         config_with_agents(1));
     ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 15));
@@ -241,8 +226,6 @@ TEST(IntegrationScenarios, E_DirectiveSendsColonistToTheNamedNodeNotTheNearestOn
     EXPECT_EQ(sim->world()[far_node].resource_amount, 10u);
   }
   {
-    // З директивою на дальній вузол (12 клітинок) той вичерпується на 13-му
-    // такті, а ближній за цей час лишається недоторканим.
     auto sim = make_sim(scenario("e_far_directive_map.txt"),
                         scenario("e_far_directive_cmds.txt"), 42,
                         config_with_agents(1));
@@ -252,32 +235,29 @@ TEST(IntegrationScenarios, E_DirectiveSendsColonistToTheNamedNodeNotTheNearestOn
     EXPECT_FALSE(tile_has_resource(*sim, far_node));
     EXPECT_EQ(sim->world()[near_node].resource_amount, 10u);
     EXPECT_EQ(sim->stats().directives_accepted, 1u);
-    // Виконана директива закрита, а колоніст несе здобуте на склад.
     EXPECT_EQ(sim->stats().tasks_completed, 1u);
   }
 }
 
-// (ж) Зміна балансу змінює співвідношення видобутого.
 TEST(IntegrationScenarios, Zh_BalanceChangesTheRatioOfCollectedResources) {
   const auto map = scenario("zh_balance_map.txt");
   {
-    auto sim = make_sim(map, scenario("zh_food_cmds.txt"), 42,
-                        config_with_agents(3));
+    auto sim =
+        make_sim(map, scenario("zh_food_cmds.txt"), 42, config_with_agents(3));
     ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 40));
     EXPECT_EQ(sim->priority_policy().food_weight(), 100u);
     EXPECT_EQ(sim->stats().wood_collected, 0u);
     EXPECT_GE(sim->stats().food_collected, 40u);
   }
   {
-    auto sim = make_sim(map, scenario("zh_wood_cmds.txt"), 42,
-                        config_with_agents(3));
+    auto sim =
+        make_sim(map, scenario("zh_wood_cmds.txt"), 42, config_with_agents(3));
     ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 40));
     EXPECT_EQ(sim->priority_policy().food_weight(), 0u);
     EXPECT_EQ(sim->stats().food_collected, 0u);
     EXPECT_GE(sim->stats().wood_collected, 40u);
   }
   {
-    // Зміна посеред прогону: до такту 40 збирають їжу, після нього деревину.
     auto sim = make_sim(map, scenario("zh_switch_cmds.txt"), 42,
                         config_with_agents(3));
     ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 40));
@@ -288,25 +268,20 @@ TEST(IntegrationScenarios, Zh_BalanceChangesTheRatioOfCollectedResources) {
     EXPECT_EQ(sim->stats().balance_changes, 2u);
     const auto food_gain = sim->stats().food_collected - food_before;
     const auto wood_gain = sim->stats().wood_collected - wood_before;
-    // Лишається лише їжа, яку колоністи вже несли в момент перемикання.
     EXPECT_GT(wood_gain, 3 * food_gain);
   }
 }
-
-// (з) Директива на вичерпаний вузол відхиляється, інваріанти цілі.
 TEST(IntegrationScenarios, Z_DirectiveOnAnExhaustedNodeIsRejected) {
   SimulationConfig cfg = config_with_agents(1);
   cfg.food_regrowth_interval = 0; // вичерпаний кущ не відростає
   auto sim = make_sim(scenario("z_exhausted_map.txt"),
                       scenario("z_exhausted_cmds.txt"), 42, cfg);
   ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 59));
-  // До повторних директив обидва вузли вже вичерпано й директиви виконано.
   EXPECT_FALSE(tile_has_resource(*sim, Cell{4, 1}));
   EXPECT_FALSE(tile_has_resource(*sim, Cell{5, 1}));
   EXPECT_EQ(sim->stats().directives_accepted, 2u);
   EXPECT_EQ(sim->stats().tasks_completed, 2u);
   EXPECT_EQ(sim->stats().directives_rejected, 0u);
-
   ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, 20));
   EXPECT_EQ(sim->stats().directives_accepted, 2u);
   EXPECT_EQ(sim->stats().directives_rejected, 2u);
@@ -323,10 +298,6 @@ TEST(IntegrationScenarios, Z_DirectiveOnAnExhaustedNodeIsRejected) {
   EXPECT_EQ(sim->agents().size(), 1u);
 }
 
-// ---------------------------------------------------------------------------
-// Інваріанти й випадкові команди (фазз із фіксованим seed)
-// ---------------------------------------------------------------------------
-
 [[nodiscard]] CommandLog random_command_log(std::uint64_t seed,
                                             std::uint32_t ticks, int width,
                                             int height) {
@@ -337,15 +308,15 @@ TEST(IntegrationScenarios, Z_DirectiveOnAnExhaustedNodeIsRejected) {
       continue;
     }
     switch (rng.range(0, 2)) {
-    case 0: // клітинки навмисно виходять за межі карти
-      log.add(tick, colony::sim::MarkDirective{Cell{rng.range(-3, width + 2),
-                                                    rng.range(-3, height + 2)}});
+    case 0:
+      log.add(tick, colony::sim::MarkDirective{Cell{
+                        rng.range(-3, width + 2), rng.range(-3, height + 2)}});
       break;
-    case 1: // частина id не існує
+    case 1:
       log.add(tick, colony::sim::CancelTask{colony::tasks::TaskId{
                         static_cast<std::uint32_t>(rng.range(0, 150))}});
       break;
-    default: // частина значень більша за 100
+    default:
       log.add(tick, colony::sim::SetBalance{
                         static_cast<std::uint32_t>(rng.range(0, 130))});
       break;
@@ -354,8 +325,8 @@ TEST(IntegrationScenarios, Z_DirectiveOnAnExhaustedNodeIsRejected) {
   return log;
 }
 
-[[nodiscard]] std::unique_ptr<Simulation>
-make_fuzz_sim(std::uint64_t seed, std::uint32_t ticks) {
+[[nodiscard]] std::unique_ptr<Simulation> make_fuzz_sim(std::uint64_t seed,
+                                                        std::uint32_t ticks) {
   auto loaded = colony::world::MapLoader::load_from_file(
       data_path("maps/valid_colony.txt").string());
   if (std::holds_alternative<colony::world::MapParseError>(loaded)) {
@@ -371,7 +342,8 @@ make_fuzz_sim(std::uint64_t seed, std::uint32_t ticks) {
   SimulationConfig cfg{};
   cfg.initial_agents_ = 4;
   return std::make_unique<Simulation>(std::move(world), std::move(agents), seed,
-                                      random_command_log(seed, ticks, w, h), cfg);
+                                      random_command_log(seed, ticks, w, h),
+                                      cfg);
 }
 
 TEST(IntegrationInvariants, HoldAfterEveryTickUnderRandomAndInvalidCommands) {
@@ -381,7 +353,6 @@ TEST(IntegrationInvariants, HoldAfterEveryTickUnderRandomAndInvalidCommands) {
     SCOPED_TRACE("seed " + std::to_string(seed));
     ASSERT_NO_FATAL_FAILURE(run_ticks(*sim, kTicks));
     EXPECT_GT(sim->receipts().size(), 0u);
-    // Усі відхилення мають причину, а лічильники узгоджені з квитанціями.
     std::uint64_t rejected = 0;
     for (const auto &r : sim->receipts()) {
       if (!r.accepted_) {
@@ -404,10 +375,6 @@ TEST(IntegrationInvariants, FuzzRunIsDeterministic) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Детермінізм: той самий seed і журнал дають той самий стан через 1000 тактів
-// ---------------------------------------------------------------------------
-
 TEST(IntegrationDeterminism, SameSeedAndLogGiveSameStateAfter1000Ticks) {
   const auto map = data_path("maps/valid_colony.txt");
   const auto cmds = data_path("commands/valid_basic.txt");
@@ -418,16 +385,11 @@ TEST(IntegrationDeterminism, SameSeedAndLogGiveSameStateAfter1000Ticks) {
   EXPECT_EQ(a->state_hash(), b->state_hash());
   EXPECT_EQ(a->stats(), b->stats());
   EXPECT_EQ(a->agents().size(), b->agents().size());
-  // Відростання справді працює в цьому прогоні (інакше тест не охоплює його).
   EXPECT_GT(a->stats().food_collected, 0u);
 }
 
 TEST(IntegrationDeterminism, SeedAndCommandsAreBothPartOfTheRun) {
   const auto map = data_path("maps/valid_colony.txt");
-  // Seed впливає на вибір їжа/деревина лише при проміжному балансі (50), тому
-  // базовий прогін іде без команд. Команда зміни балансу змінює підсумковий
-  // стан; valid_basic.txt для цього не годиться: його директиви відхиляються,
-  // а баланс повертається до 50.
   auto base = make_sim(map, {}, 1);
   auto other_seed = make_sim(map, {}, 2);
   auto with_commands = make_sim(map, scenario("zh_food_cmds.txt"), 1);
@@ -438,23 +400,18 @@ TEST(IntegrationDeterminism, SeedAndCommandsAreBothPartOfTheRun) {
   EXPECT_NE(base->state_hash(), with_commands->state_hash());
 }
 
-// ---------------------------------------------------------------------------
-// Баланс: від гравця залежить виживання (розділ 1.10 плану)
-// ---------------------------------------------------------------------------
-
-// Успіх за розділом 1.6: симуляція пережила max_ticks із ≥ 1 живим колоністом.
 [[nodiscard]] bool colony_survives(const fs::path &commands, std::uint64_t seed,
                                    std::uint32_t ticks) {
   SimulationConfig cfg{};
-  // Базовий сценарій: колонія за замовчуванням віддає всі сили деревині
-  // (початковий баланс 0), тож їжу вона збирає лише за вказівкою гравця.
   cfg.initial_food_weight = 0;
-  auto sim = make_sim(scenario("balance_far_berries_map.txt"), commands, seed, cfg);
+  auto sim =
+      make_sim(scenario("balance_far_berries_map.txt"), commands, seed, cfg);
   sim->run(ticks);
   return sim->tick() == ticks && !sim->agents().empty();
 }
 
-TEST(IntegrationBalance, ColonyWithoutDirectivesRarelySurvivesAndWithSmartPlayerDoes) {
+TEST(IntegrationBalance,
+     ColonyWithoutDirectivesRarelySurvivesAndWithSmartPlayerDoes) {
   constexpr std::uint64_t kSeeds = 20;
   constexpr std::uint32_t kTicks = 600;
   std::uint64_t without_player = 0;
@@ -462,7 +419,8 @@ TEST(IntegrationBalance, ColonyWithoutDirectivesRarelySurvivesAndWithSmartPlayer
   for (std::uint64_t seed = 1; seed <= kSeeds; ++seed) {
     without_player += colony_survives({}, seed, kTicks) ? 1 : 0;
     with_player +=
-        colony_survives(scenario("balance_smart_cmds.txt"), seed, kTicks) ? 1 : 0;
+        colony_survives(scenario("balance_smart_cmds.txt"), seed, kTicks) ? 1
+                                                                          : 0;
   }
   RecordProperty("survived_without_player", static_cast<int>(without_player));
   RecordProperty("survived_with_smart_player", static_cast<int>(with_player));

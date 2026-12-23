@@ -38,6 +38,7 @@ protected:
     agents_.emplace_back(1, Cell{1, 1});
     agents_.emplace_back(2, Cell{2, 1});
     config_.food_regrowth_interval = 0;
+    config_.wood_regrowth_interval = 0;
   }
 
   World world_{1, 1};
@@ -178,6 +179,43 @@ TEST_F(SimulationTest, StopsEarlyWhenAllColonistsStarve) {
   EXPECT_EQ(sim.stats().colonists_died, 2u);
   EXPECT_TRUE(sim.is_finished(100));
   EXPECT_LT(sim.tick(), 100u);
+}
+
+TEST_F(SimulationTest, WoodRegrowsOnItsOwnIntervalAndRespectsCap) {
+  world_[Cell{3, 1}].resource_amount = 0;
+  world_[Cell{1, 4}].resource_amount = 0;
+  world_[Cell{2, 4}].resource = ResourceType::Wood;
+  world_[Cell{2, 4}].resource_amount = 9;
+  world_[Cell{3, 4}].resource = ResourceType::Wood;
+  world_[Cell{3, 4}].resource_amount = 30;
+  config_.food_regrowth_interval = 5;
+  config_.wood_regrowth_interval = 10;
+  config_.wood_regrowth_amount = 3;
+  config_.max_tile_wood = 10;
+  Simulation sim(world_, {}, 1, {}, config_);
+  for (int i = 0; i < 6; ++i) {
+    sim.step();
+  }
+  EXPECT_EQ((sim.world()[Cell{3, 1}].resource_amount), 1u);
+  EXPECT_EQ((sim.world()[Cell{1, 4}].resource_amount), 0u);
+  for (int i = 0; i < 5; ++i) {
+    sim.step();
+  }
+  EXPECT_EQ((sim.world()[Cell{3, 1}].resource_amount), 2u);
+  EXPECT_EQ((sim.world()[Cell{1, 4}].resource_amount), 3u);
+  EXPECT_EQ((sim.world()[Cell{2, 4}].resource_amount), 10u);
+  EXPECT_EQ((sim.world()[Cell{3, 4}].resource_amount), 30u);
+}
+
+TEST_F(SimulationTest, WoodRegrowthDisabledWhenIntervalIsZero) {
+  world_[Cell{1, 4}].resource_amount = 0;
+  config_.food_regrowth_interval = 5;
+  config_.wood_regrowth_interval = 0;
+  Simulation sim(world_, {}, 1, {}, config_);
+  for (int i = 0; i < 12; ++i) {
+    sim.step();
+  }
+  EXPECT_EQ((sim.world()[Cell{1, 4}].resource_amount), 0u);
 }
 
 } // namespace

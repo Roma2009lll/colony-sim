@@ -5,11 +5,11 @@
 #include <colony/metrics/Stats.hpp>
 #include <colony/sim/CommandLog.hpp>
 #include <colony/sim/Resolver.hpp>
+#include <colony/sim/Snapshot.hpp>
 #include <colony/sim/StateHash.hpp>
 #include <colony/tasks/PriorityPolicy.hpp>
 #include <colony/tasks/TaskBoard.hpp>
 #include <colony/world/World.hpp>
-#include<colony/sim/Snapshot.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +27,9 @@ struct SimulationConfig {
   std::uint32_t food_regrowth_interval{12};
   std::uint32_t food_regrowth_amount{1};
   std::uint32_t max_tile_food{10};
+  std::uint32_t wood_regrowth_interval{120}; 
+  std::uint32_t wood_regrowth_amount{1};
+  std::uint32_t max_tile_wood{10};
   std::uint32_t birth_food_cost{20};
   std::uint32_t birth_wood_cost{10};
   ResolveConfig resolve_config{};

@@ -104,23 +104,30 @@ void Simulation::update_world_and_needs() {
       agent.needs().tick(config_.hunger_rate);
     }
   }
-  if (config_.food_regrowth_interval > 0 && tick_ > 0 &&
-      (tick_ % config_.food_regrowth_interval == 0)) {
+  const bool regrow_food = config_.food_regrowth_interval > 0 && tick_ > 0 &&
+                           (tick_ % config_.food_regrowth_interval == 0);
+  const bool regrow_wood = config_.wood_regrowth_interval > 0 && tick_ > 0 &&
+                           (tick_ % config_.wood_regrowth_interval == 0);
+  if (regrow_food || regrow_wood) {
     for (std::size_t y = 0; y < world_.height(); ++y) {
       for (std::size_t x = 0; x < world_.width(); ++x) {
         util::Cell current_cell{static_cast<decltype(util::Cell::x)>(x),
                                 static_cast<decltype(util::Cell::y)>(y)};
         world::Tile &tile = world_[current_cell];
-        if (tile.resource == world::ResourceType::Food &&
+        if (regrow_food && tile.resource == world::ResourceType::Food &&
             tile.resource_amount < config_.max_tile_food) {
           tile.resource_amount =
               std::min(config_.max_tile_food,
                        tile.resource_amount + config_.food_regrowth_amount);
+        } else if (regrow_wood && tile.resource == world::ResourceType::Wood &&
+                   tile.resource_amount < config_.max_tile_wood) {
+          tile.resource_amount =
+              std::min(config_.max_tile_wood,
+                       tile.resource_amount + config_.wood_regrowth_amount);
         }
       }
     }
   }
-
   task_board_.sync_with_world(world_);
 }
 
