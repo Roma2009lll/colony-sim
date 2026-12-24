@@ -1,8 +1,3 @@
-"""Поле світу: один віджет, що малює все через QPainter.
-
-Віджет нічого не знає про ядро: `app.py` віддає йому прості структури
-(кортежі, словники, множини), а він малює їх і повідомляє про кліки.
-"""
 
 import time
 
@@ -22,7 +17,6 @@ from PySide6.QtWidgets import QWidget
 from . import theme
 from .geometry import Layout, cell_at, cell_origin, fit_layout
 
-# Зміщення (у частках клітинки) для 1–4 колоністів в одній клітинці.
 _OFFSETS = {
     1: [(0.0, 0.0)],
     2: [(-0.2, 0.0), (0.2, 0.0)],
@@ -30,17 +24,13 @@ _OFFSETS = {
     4: [(-0.2, -0.2), (0.2, -0.2), (-0.2, 0.2), (0.2, 0.2)],
 }
 
-
-# Розмір фігурки (у частках клітинки): один колоніст / колоніст у слоті 2–4.
 _SINGLE = 0.86
 _SLOT = 0.5
-_MIN_SPRITE = 12  # менші фігурки не читаються: тоді чіткий квадратний «пікселик»
-_DETAIL = 20  # від цього розміру додаємо градієнти й відблиски
+_MIN_SPRITE = 12
+_DETAIL = 20 
 
 
 def draw_cargo_badge(p: QPainter, cx: float, cy: float, r: float, kind: str, detail: bool) -> None:
-    """Значок вантажу: ягода або торець колоди, зі світлим ободком для контрасту.
-    Малюється і на спрайті колоніста, і в легенді, тож вигляд скрізь однаковий."""
     lw = max(1.0, r * 0.28)
     halo = r + lw * 0.9
     p.setPen(Qt.NoPen)
@@ -62,7 +52,7 @@ def draw_cargo_badge(p: QPainter, cx: float, cy: float, r: float, kind: str, det
         p.setPen(QPen(QColor(theme.WOOD_BARK), lw))
         p.setBrush(QColor(theme.WOOD))
         p.drawEllipse(disc)
-        if detail:  # торець: світла серцевина й річне кільце
+        if detail:
             p.setPen(QPen(QColor(theme.WOOD_BARK), max(0.8, lw * 0.7)))
             p.setBrush(QColor(theme.WOOD_END))
             p.drawEllipse(QRectF(cx - r * 0.62, cy - r * 0.62, r * 1.24, r * 1.24))
@@ -71,10 +61,6 @@ def draw_cargo_badge(p: QPainter, cx: float, cy: float, r: float, kind: str, det
 
 
 def colonist_pixmap(size: int, hungry: bool, cargo: str | None, dpr: float = 1.0) -> QPixmap:
-    """Фігурка колоніста (пішак): тінь, корпус із заокругленими плечима, голова, тонкий
-    контур і блік. Вид спереду, симетричний: напрямку руху в знімку немає. Вантаж
-    («food»/«wood») тримає збоку значок. Результат кешується викликачем за ключем
-    (розмір, голодний, вантаж, dpr), тому тут можна не економити."""
     pm = QPixmap(round(size * dpr), round(size * dpr))
     pm.setDevicePixelRatio(dpr)
     pm.fill(Qt.transparent)
@@ -111,7 +97,7 @@ def colonist_pixmap(size: int, hungry: bool, cargo: str | None, dpr: float = 1.0
     else:
         p.setBrush(base.lighter(112))
     p.drawEllipse(head)
-    if detail:  # блік на голові й світла смужка на плечі
+    if detail:  
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(255, 255, 255, 140))
         p.drawEllipse(QRectF(s * 0.39, s * 0.21, s * 0.10, s * 0.065))
@@ -128,7 +114,7 @@ def colonist_pixmap(size: int, hungry: bool, cargo: str | None, dpr: float = 1.0
 
 
 class WorldView(QWidget):
-    left_clicked = Signal(int, int)  # x, y клітинки
+    left_clicked = Signal(int, int)  
     right_clicked = Signal(int, int)
 
     def __init__(self) -> None:
@@ -141,14 +127,10 @@ class WorldView(QWidget):
         self._storage: set[tuple[int, int]] = set()
         self._background: QPixmap | None = None  # кеш нерухомого шару
         self._background_key = None
-        # Кадр: agents = [(x, y, hunger 0..100, "food"/"wood"/None)],
-        # resources = {(x, y): ("food"/"wood", кількість)},
-        # directives = {(x, y): id колоніста, що взяв директиву, або None}
         self._agents: list = []
         self._resources: dict = {}
         self._directives: dict = {}
         self._hover: tuple[int, int] | None = None
-        # Готові спрайти колоністів: (розмір, голодний, вантаж, dpr) -> QPixmap.
         self._sprites: dict = {}
         self._sprite_cell = 0
         self._dot_colors = {
@@ -158,8 +140,7 @@ class WorldView(QWidget):
             "wood": QColor(theme.WOOD),
             "edge": QColor(theme.AGENT_OUTLINE),
         }
-
-    # ---- дані від app.py ----
+        
     def set_static(self, cols, rows, walls, storage) -> None:
         self._cols, self._rows = cols, rows
         self._walls, self._storage = walls, storage
@@ -171,7 +152,6 @@ class WorldView(QWidget):
         self._agents, self._resources, self._directives = agents, resources, directives
         self.update()
 
-    # ---- геометрія ----
     def _layout(self) -> Layout | None:
         if self._cols == 0:
             return None
@@ -224,8 +204,6 @@ class WorldView(QWidget):
         self.last_paint_ms = (time.perf_counter() - started) * 1000
 
     def _background_for(self, lay: Layout) -> QPixmap:
-        """Рамка, земля, сітка, склад і стіни не змінюються між тактами: малюємо їх
-        один раз у pixmap і перемальовуємо лише при зміні розміру вікна."""
         dpr = self.devicePixelRatioF()
         key = (self.width(), self.height(), dpr)
         if self._background is not None and self._background_key == key:
@@ -238,7 +216,7 @@ class WorldView(QWidget):
         c = lay.cell
         left, top = cell_origin(lay, 0, 0)
         w, h = c * lay.cols, c * lay.rows
-        pad = 7  # «планшет» з тонкою рамкою навколо карти
+        pad = 7  
         p.setPen(QPen(QColor(theme.FRAME_BORDER), 1))
         p.setBrush(QColor(theme.FRAME))
         p.drawRoundedRect(QRectF(left - pad + 0.5, top - pad + 0.5, w + 2 * pad - 1, h + 2 * pad - 1), 8, 8)
@@ -277,7 +255,6 @@ class WorldView(QWidget):
 
     @staticmethod
     def _paint_storage(p: QPainter, px: int, py: int, c: int) -> None:
-        """Склад: ящик із дошками на м'якій блакитній зоні."""
         zone = QColor(theme.STORAGE)
         zone.setAlpha(40)
         p.fillRect(px, py, c, c, zone)
@@ -311,7 +288,6 @@ class WorldView(QWidget):
                 self._paint_wood(p, px, py, c, amount)
 
     def _paint_food(self, p: QPainter, px: int, py: int, c: int, amount: int) -> None:
-        """Їжа: кластер із 1–3 ягід із листочком; розмір і кількість ростуть з amount."""
         share = min(1.0, amount / 10)
         r = c * (0.13 + 0.05 * share)
         cx, cy = px + c / 2, py + c / 2 + c * 0.05
