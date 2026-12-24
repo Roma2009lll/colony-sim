@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import theme
+from .world_view import colonist_pixmap, draw_cargo_badge
 
 DEBOUNCE_MS = 150  # повзунок шле команду, коли користувач на мить зупинився
 
@@ -43,38 +44,46 @@ class StatCard(QFrame):
 
 
 class Swatch(QWidget):
-    """Маленький значок легенди, намальований так само, як на карті."""
+    """Маленький значок легенди, намальований тими самими функціями, що й карта."""
 
-    def __init__(self, kind: str, color: str, ring: str | None = None) -> None:
+    SIZE = 20
+
+    def __init__(self, kind: str, color: str, extra: str | None = None) -> None:
         super().__init__()
-        self.setFixedSize(18, 18)
-        self._kind, self._color, self._ring = kind, QColor(color), ring
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self._kind, self._color, self._extra = kind, QColor(color), extra
+        self._pawns: dict = {}  # dpr -> готова фігурка
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, True)
-        box = QRectF(2, 2, 14, 14)
-        if self._kind == "dashed":  # директива: тільки рамка
-            p.setPen(QPen(self._color, 2, Qt.DashLine if self._ring == "dash" else Qt.SolidLine))
+        box = QRectF(2, 2, self.SIZE - 4, self.SIZE - 4)
+        if self._kind == "pawn":  # колоніст: extra = вантаж (food/wood) або None
+            dpr = self.devicePixelRatioF()
+            if dpr not in self._pawns:
+                hungry = self._color == QColor(theme.AGENT_HUNGRY)
+                self._pawns[dpr] = colonist_pixmap(self.SIZE, hungry, self._extra, dpr)
+            p.drawPixmap(0, 0, self._pawns[dpr])
+        elif self._kind == "cargo":  # ягода або колода, як на карті й у руках колоніста
+            draw_cargo_badge(p, self.SIZE / 2, self.SIZE / 2 + 1, self.SIZE * 0.3, self._extra, True)
+        elif self._kind == "dashed":  # директива: тільки рамка
+            p.setPen(QPen(self._color, 2, Qt.DashLine if self._extra == "dash" else Qt.SolidLine))
             p.drawRect(box.adjusted(1, 1, -1, -1))
-            return
-        p.setBrush(self._color)
-        p.setPen(QPen(QColor(self._ring), 2.5) if self._ring else Qt.NoPen)
-        if self._kind == "circle":
-            p.drawEllipse(box.adjusted(2, 2, -2, -2) if self._ring else box)
         else:
+            p.setBrush(self._color)
+            p.setPen(Qt.NoPen)
             p.drawRoundedRect(box, 2, 2)
 
 
-LEGEND = [  # (підпис, вид значка, колір, кільце)
+LEGEND = [  # (підпис, вид значка, колір, додатково: вантаж для pawn/cargo, стиль лінії для dashed)
     ("Стіна", "square", theme.WALL_LIGHT, None),
     ("Склад", "square", theme.STORAGE, None),
-    ("Їжа", "circle", theme.FOOD, None),
-    ("Деревина", "square", theme.WOOD, None),
-    ("Колоніст", "circle", theme.AGENT, None),
-    ("Голодний", "circle", theme.AGENT_HUNGRY, None),
-    ("Несе їжу", "circle", theme.AGENT, theme.FOOD),
-    ("Несе деревину", "circle", theme.AGENT, theme.WOOD),
+    ("Їжа", "cargo", theme.FOOD, "food"),
+    ("Деревина", "cargo", theme.WOOD, "wood"),
+    ("Колоніст", "pawn", theme.AGENT, None),
+    ("Голодний", "pawn", theme.AGENT_HUNGRY, None),
+    ("Несе їжу", "pawn", theme.AGENT, "food"),
+    ("Несе деревину", "pawn", theme.AGENT, "wood"),
     ("Директива вільна", "dashed", theme.DIRECTIVE_FREE, "dash"),
     ("Директива взята", "dashed", theme.DIRECTIVE_CLAIMED, "solid"),
 ]
@@ -160,9 +169,9 @@ class ControlPanel(QWidget):
         legend = QGridLayout()
         legend.setHorizontalSpacing(6)
         legend.setVerticalSpacing(2)
-        for i, (text, kind, color, ring) in enumerate(LEGEND):
+        for i, (text, kind, color, extra) in enumerate(LEGEND):
             row, col = i // 2, (i % 2) * 2
-            legend.addWidget(Swatch(kind, color, ring), row, col)
+            legend.addWidget(Swatch(kind, color, extra), row, col)
             label = QLabel(text)
             label.setObjectName("Hint")
             legend.addWidget(label, row, col + 1)

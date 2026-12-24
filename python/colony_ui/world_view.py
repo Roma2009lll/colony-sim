@@ -7,7 +7,16 @@
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFontMetrics, QPainter, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFontMetrics,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 from PySide6.QtWidgets import QWidget
 
 from . import theme
@@ -22,14 +31,100 @@ _OFFSETS = {
 }
 
 
-def _mix(a: str, b: str, t: float) -> QColor:
-    """Колір між a і b (t = 0..1)."""
-    ca, cb = QColor(a), QColor(b)
-    return QColor(
-        round(ca.red() + (cb.red() - ca.red()) * t),
-        round(ca.green() + (cb.green() - ca.green()) * t),
-        round(ca.blue() + (cb.blue() - ca.blue()) * t),
-    )
+# Розмір фігурки (у частках клітинки): один колоніст / колоніст у слоті 2–4.
+_SINGLE = 0.86
+_SLOT = 0.5
+_MIN_SPRITE = 12  # менші фігурки не читаються: тоді чіткий квадратний «пікселик»
+_DETAIL = 20  # від цього розміру додаємо градієнти й відблиски
+
+
+def draw_cargo_badge(p: QPainter, cx: float, cy: float, r: float, kind: str, detail: bool) -> None:
+    """Значок вантажу: ягода або торець колоди, зі світлим ободком для контрасту.
+    Малюється і на спрайті колоніста, і в легенді, тож вигляд скрізь однаковий."""
+    lw = max(1.0, r * 0.28)
+    halo = r + lw * 0.9
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(theme.BADGE_HALO))
+    p.drawEllipse(QRectF(cx - halo, cy - halo, 2 * halo, 2 * halo))
+    disc = QRectF(cx - r, cy - r, 2 * r, 2 * r)
+    if kind == "food":
+        if detail:  # листочок над ягодою
+            p.setBrush(QColor(theme.LEAF))
+            p.drawEllipse(QRectF(cx + r * 0.05, cy - r * 1.7, r * 0.95, r * 0.6))
+        p.setPen(QPen(QColor(theme.FOOD_DARK), lw))
+        p.setBrush(QColor(theme.FOOD))
+        p.drawEllipse(disc)
+        if detail:  # відблиск
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(255, 255, 255, 150))
+            p.drawEllipse(QRectF(cx - r * 0.6, cy - r * 0.65, r * 0.5, r * 0.45))
+    else:
+        p.setPen(QPen(QColor(theme.WOOD_BARK), lw))
+        p.setBrush(QColor(theme.WOOD))
+        p.drawEllipse(disc)
+        if detail:  # торець: світла серцевина й річне кільце
+            p.setPen(QPen(QColor(theme.WOOD_BARK), max(0.8, lw * 0.7)))
+            p.setBrush(QColor(theme.WOOD_END))
+            p.drawEllipse(QRectF(cx - r * 0.62, cy - r * 0.62, r * 1.24, r * 1.24))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QRectF(cx - r * 0.3, cy - r * 0.3, r * 0.6, r * 0.6))
+
+
+def colonist_pixmap(size: int, hungry: bool, cargo: str | None, dpr: float = 1.0) -> QPixmap:
+    """Фігурка колоніста (пішак): тінь, корпус із заокругленими плечима, голова, тонкий
+    контур і блік. Вид спереду, симетричний: напрямку руху в знімку немає. Вантаж
+    («food»/«wood») тримає збоку значок. Результат кешується викликачем за ключем
+    (розмір, голодний, вантаж, dpr), тому тут можна не економити."""
+    pm = QPixmap(round(size * dpr), round(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    s = float(size)
+    detail = size >= _DETAIL
+    base = QColor(theme.AGENT_HUNGRY if hungry else theme.AGENT)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0, 120))  # тінь під ногами
+    p.drawEllipse(QRectF(s * 0.16, s * 0.82, s * 0.68, s * 0.14))
+    outline = QPen(QColor(theme.AGENT_OUTLINE), max(1.0, s * 0.05), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    body = QPainterPath()
+    body.moveTo(s * 0.17, s * 0.86)
+    body.cubicTo(s * 0.17, s * 0.63, s * 0.29, s * 0.50, s * 0.50, s * 0.50)
+    body.cubicTo(s * 0.71, s * 0.50, s * 0.83, s * 0.63, s * 0.83, s * 0.86)
+    body.closeSubpath()
+    p.setPen(outline)
+    if detail:
+        shade = QLinearGradient(0, s * 0.50, 0, s * 0.86)
+        shade.setColorAt(0, base.lighter(118))
+        shade.setColorAt(1, base.darker(112))
+        p.setBrush(shade)
+    else:
+        p.setBrush(base)
+    p.drawPath(body)
+    hr = s * 0.19
+    head = QRectF(s * 0.5 - hr, s * 0.31 - hr, 2 * hr, 2 * hr)
+    if detail:
+        glow = QRadialGradient(QPointF(s * 0.43, s * 0.24), hr * 1.5)
+        glow.setColorAt(0, base.lighter(145))
+        glow.setColorAt(1, base)
+        p.setBrush(glow)
+    else:
+        p.setBrush(base.lighter(112))
+    p.drawEllipse(head)
+    if detail:  # блік на голові й світла смужка на плечі
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 140))
+        p.drawEllipse(QRectF(s * 0.39, s * 0.21, s * 0.10, s * 0.065))
+        rim = QPainterPath()
+        rim.moveTo(s * 0.27, s * 0.74)
+        rim.cubicTo(s * 0.27, s * 0.64, s * 0.32, s * 0.58, s * 0.40, s * 0.56)
+        p.setPen(QPen(QColor(255, 255, 255, 90), max(1.0, s * 0.035), Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(rim)
+    if cargo:
+        draw_cargo_badge(p, s * 0.75, s * 0.66, s * 0.17, cargo, detail)
+    p.end()
+    return pm
 
 
 class WorldView(QWidget):
@@ -53,6 +148,16 @@ class WorldView(QWidget):
         self._resources: dict = {}
         self._directives: dict = {}
         self._hover: tuple[int, int] | None = None
+        # Готові спрайти колоністів: (розмір, голодний, вантаж, dpr) -> QPixmap.
+        self._sprites: dict = {}
+        self._sprite_cell = 0
+        self._dot_colors = {
+            False: QColor(theme.AGENT),
+            True: QColor(theme.AGENT_HUNGRY),
+            "food": QColor(theme.FOOD),
+            "wood": QColor(theme.WOOD),
+            "edge": QColor(theme.AGENT_OUTLINE),
+        }
 
     # ---- дані від app.py ----
     def set_static(self, cols, rows, walls, storage) -> None:
@@ -283,40 +388,65 @@ class WorldView(QWidget):
                 p.drawPolyline([QPointF(corner_x + sx * arm, corner_y), QPointF(corner_x, corner_y), QPointF(corner_x, corner_y + sy * arm)])
 
     # ---- колоністи ----
+    def _sprite(self, size: int, hungry: bool, cargo: str | None, dpr: float) -> QPixmap:
+        key = (size, hungry, cargo, dpr)
+        pm = self._sprites.get(key)
+        if pm is None:
+            pm = self._sprites[key] = colonist_pixmap(size, hungry, cargo, dpr)
+        return pm
+
     def _paint_agents(self, p: QPainter, lay: Layout) -> None:
+        """LOD: 1 колоніст — велика фігурка; 2–4 — менші в слотах клітинки; >4 — капсула
+        з лічильником; на дуже дрібних клітинках — чіткі квадратні «пікселики»."""
         c = lay.cell
+        dpr = self.devicePixelRatioF()
+        if self._sprite_cell != c:  # розмір клітинки змінився: старі спрайти не потрібні
+            self._sprites.clear()
+            self._sprite_cell = c
+        alert = theme.HUNGER_ALERT
+        single, slot = max(1, round(c * _SINGLE)), max(1, round(c * _SLOT))
         groups: dict = {}
         for x, y, hunger, cargo in self._agents:
             groups.setdefault((x, y), []).append((hunger, cargo))
         for (x, y), members in groups.items():
             px, py = cell_origin(lay, x, y)
             cx, cy = px + c / 2, py + c / 2
-            if len(members) > 4:  # купа колоністів: капсула з лічильником
+            n = len(members)
+            if n > 4:  # купа колоністів: капсула з лічильником
                 self._paint_stack(p, cx, cy, c, members)
             else:
-                r = c * (0.3 if len(members) == 1 else 0.19)
-                for (dx, dy), (hunger, cargo) in zip(_OFFSETS[len(members)], members):
-                    self._paint_agent(p, cx + dx * c, cy + dy * c, r, hunger, cargo)
+                size = single if n == 1 else slot
+                half = size / 2
+                for (dx, dy), (hunger, cargo) in zip(_OFFSETS[n], members):
+                    left, top = round(cx + dx * c - half), round(cy + dy * c - half)
+                    if size >= _MIN_SPRITE:
+                        p.drawPixmap(left, top, self._sprite(size, hunger >= alert, cargo, dpr))
+                    else:
+                        self._paint_dot(p, left, top, size, hunger >= alert, cargo)
             if (x, y) in self._resources:
                 self._paint_corner_marker(p, lay, x, y)
 
-    @staticmethod
-    def _paint_agent(p, cx, cy, r, hunger, cargo) -> None:
-        # Тільки візуалізація: чим вищий голод (шкала 0..100), тим червонішим колоніст.
-        fill = _mix(theme.AGENT, theme.AGENT_HUNGRY, max(0.0, (hunger - 50) / 50))
-        ring = {"food": theme.FOOD, "wood": theme.WOOD}.get(cargo)
-        p.setBrush(fill)
-        p.setPen(QPen(QColor(ring), max(2.0, r * 0.35)) if ring else QPen(QColor("#0b1017"), 1))
-        p.drawEllipse(QRectF(cx - r, cy - r, 2 * r, 2 * r))
+    def _paint_dot(self, p: QPainter, left: int, top: int, size: int, hungry: bool, cargo: str | None) -> None:
+        """Фолбек для дрібних клітинок: квадрат без згладжування (не «мильний»),
+        темна рамка 1 px, вантаж — яскравий піксель-куток."""
+        d = max(2, round(size * 0.7))
+        left, top = left + (size - d) // 2, top + (size - d) // 2
+        colors = self._dot_colors
+        p.fillRect(left - 1, top - 1, d + 2, d + 2, colors["edge"])
+        p.fillRect(left, top, d, d, colors[hungry])
+        if cargo:
+            k = max(2, d // 2)
+            p.fillRect(left + d - k, top + d - k, k, k, colors[cargo])
 
-    @staticmethod
-    def _paint_stack(p, cx, cy, c, members) -> None:
-        """Купа: заокруглена капсула, ширина якої підганяється під число."""
-        worst = max(h for h, _ in members)
-        p.setBrush(_mix(theme.AGENT, theme.AGENT_HUNGRY, max(0.0, (worst - 50) / 50)))
-        p.setPen(QPen(QColor("#0b1017"), 1.2))
+    def _paint_stack(self, p: QPainter, cx: float, cy: float, c: int, members: list) -> None:
+        """Купа: заокруглена капсула в кольорах колоністів, ширина якої підганяється під число."""
+        hungry = max(h for h, _ in members) >= theme.HUNGER_ALERT
+        base = QColor(theme.AGENT_HUNGRY if hungry else theme.AGENT)
+        outline = QColor(theme.AGENT_OUTLINE)
         if c < 12:  # замалі клітинки: просто круг без тексту
             r = c * 0.42
+            p.setPen(QPen(outline, 1.2))
+            p.setBrush(base)
             p.drawEllipse(QRectF(cx - r, cy - r, 2 * r, 2 * r))
             return
         text = str(len(members))
@@ -329,8 +459,16 @@ class WorldView(QWidget):
         width = QFontMetrics(font).horizontalAdvance(text) + 2 * pad
         height = size * 1.55
         box = QRectF(cx - width / 2, cy - height / 2, width, height)
+        p.setPen(Qt.NoPen)  # м'яка тінь під капсулою, як під фігурками
+        p.setBrush(QColor(0, 0, 0, 90))
+        p.drawRoundedRect(box.translated(0, height * 0.12), height / 2, height / 2)
+        shade = QLinearGradient(0, box.top(), 0, box.bottom())
+        shade.setColorAt(0, base.lighter(118))
+        shade.setColorAt(1, base.darker(108))
+        p.setPen(QPen(outline, 1.2))
+        p.setBrush(shade)
         p.drawRoundedRect(box, height / 2, height / 2)
-        p.setPen(QColor("#0b1017"))
+        p.setPen(outline)
         p.drawText(box, Qt.AlignCenter, text)
 
     def _paint_hover(self, p: QPainter, lay: Layout) -> None:

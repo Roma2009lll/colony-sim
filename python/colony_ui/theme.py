@@ -32,6 +32,9 @@ WOOD_BARK = "#8a5a28"
 WOOD_END = "#ecc58a"
 AGENT = "#7dd3fc"
 AGENT_HUNGRY = "#ef4444"
+AGENT_OUTLINE = "#0b1017"  # тонкий темний контур фігурки й капсули
+BADGE_HALO = "#f1f5f9"  # світлий ободок значка вантажу: видно і на синьому, і на червоному
+HUNGER_ALERT = 50  # від цього голоду (шкала 0..100) колоніст малюється «голодним»
 DIRECTIVE_FREE = "#fbbf24"
 DIRECTIVE_CLAIMED = "#34d399"
 
